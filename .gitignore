@@ -10,3 +10,6 @@ dist/
 # An older design kept on this computer only
 frontend/design-backup-*/
 .vscode/
+
+# A recording kept on this computer
+*.mp4

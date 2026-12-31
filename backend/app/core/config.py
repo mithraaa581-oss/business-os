@@ -4,7 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import SecretStr
+from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
@@ -17,6 +17,9 @@ class Settings(BaseSettings):
     test_database_url: str | None = None
     environment: Literal["development", "production"] = "development"
     allowed_origins: str = "http://localhost:5173"
+    render_external_url: str = ""  # set by Render: the address it gave this site
+    frontend_dir: Path | None = None  # the built website, when the backend serves it too
+    client_ip_header: str = ""  # where the host puts the visitor's address, if it can't be forged
     session_hours: int = 12
     demo_enabled: bool = True  # "Explore demo business" on the welcome page
     demo_ai: Literal["", "yes", "no"] = ""  # may demo visitors use the AI key? Blank: in development only
@@ -51,6 +54,15 @@ class Settings(BaseSettings):
         """App passwords are often shown in groups, with spaces that aren't part of them."""
         return self.inbox_password.get_secret_value().replace(" ", "") if self.inbox_password else ""
 
+    @field_validator("database_url")
+    @classmethod
+    def _driver(cls, url: str) -> str:
+        """Hosts hand out postgres:// addresses, which don't say which driver to use."""
+        for prefix in ("postgres://", "postgresql://"):
+            if url.startswith(prefix):
+                return "postgresql+psycopg://" + url.removeprefix(prefix)
+        return url
+
     def may_email(self, organisation_id: int) -> bool:
         listed = {part.strip() for part in self.email_organisations.split(",") if part.strip()}
         return str(organisation_id) in listed if listed else not self.is_production
@@ -65,7 +77,8 @@ class Settings(BaseSettings):
 
     @property
     def origins(self) -> set[str]:
-        return {o.strip().rstrip("/") for o in self.allowed_origins.split(",") if o.strip()}
+        return {o.strip().rstrip("/") for o in f"{self.allowed_origins},{self.render_external_url}".split(",")
+                if o.strip()}
 
 
 @lru_cache

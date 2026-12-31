@@ -1,0 +1,41 @@
+# Builds the online version and opens it, as a host would.
+name: Check the online version
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  online:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: only-for-this-check
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t business-os .
+      - name: Start it
+        run: |
+          docker run -d --name site --network host -m 512m -e PORT=10000 \
+            -e DATABASE_URL=postgres://postgres:only-for-this-check@localhost:5432/postgres \
+            -e RENDER_EXTERNAL_URL=http://localhost:10000 -e ALLOWED_ORIGINS= business-os
+          for i in $(seq 1 60); do curl -sf localhost:10000/api/health && exit 0; sleep 1; done
+          docker logs site; exit 1
+      - name: Use it
+        run: |
+          set -e
+          curl -sf localhost:10000/ | grep -q "<div id=\"root\""
+          curl -sf localhost:10000/approvals | grep -q "<div id=\"root\""
+          test "$(curl -s -o /dev/null -w '%{http_code}' localhost:10000/api/docs)" = 404
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Origin: https://evil.test' localhost:10000/api/auth/demo)" = 403
+          curl -sf -X POST -H 'Origin: http://localhost:10000' -D headers localhost:10000/api/auth/demo | grep -q '"is_demo":true'
+          grep -i '^set-cookie' headers | grep -qi secure
+          docker stats --no-stream site
+      - if: always()
+        run: docker logs site | tail -40

@@ -109,10 +109,16 @@ def open_session(db: Db, user: User, response: Response) -> None:
     response.delete_cookie(HOME_COOKIE, path="/api")
 
 
+def visitor(request: Request) -> str:
+    """Who is asking, for the limits on tries. Behind a host, every connection comes from the host."""
+    header = get_settings().client_ip_header
+    return (header and request.headers.get(header)) or (request.client.host if request.client else "")
+
+
 @router.post("/login")
 def login(body: LoginRequest, request: Request, response: Response, db: Db) -> SessionOut:
     email = body.email.strip().lower()
-    key = f"{request.client.host if request.client else ''}|{email}"
+    key = f"{visitor(request)}|{email}"
     if login_throttle.blocked(key):
         raise AppError(
             429, "too_many_attempts", "Too many failed sign-ins. Try again in 15 minutes."
@@ -145,7 +151,7 @@ def explore_demo(
     Someone already signed in keeps their own session aside, to go back to."""
     if not get_settings().demo_enabled:
         raise AppError(404, "demo_off", "The demo business isn't available here.")
-    key = f"demo|{request.client.host if request.client else ''}"
+    key = f"demo|{visitor(request)}"
     if demo_throttle.blocked(key):
         raise AppError(429, "too_many_demos", "Too many demos were started from here. Try again later.")
     demo_throttle.fail(key)

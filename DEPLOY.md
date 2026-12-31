@@ -1,6 +1,23 @@
 # Put BUSINESS OS online
 
-Nobody has deployed it yet, so treat this as a checklist and test each step. It hasn't been tried on a server.
+## The quick way: Render
+
+`render.yaml` describes the website and its database, and `Dockerfile` builds them into one program. GitHub builds and
+opens that program after every upload (`.github/workflows/check.yml`).
+
+1. Sign in to https://dashboard.render.com with GitHub.
+2. Choose **New**, then **Blueprint**, and pick this repository.
+3. Paste a Gemini API key when Render asks for `GEMINI_API_KEY`. Demo visitors use it; set `DEMO_AI` to `no` to stop that.
+4. Apply, and wait for the build. Render shows the address, ending in `onrender.com`.
+
+On the free plan, when this was written:
+- The site sleeps after 15 quiet minutes, and the next visit takes about a minute. Schedules and Autopilot stop meanwhile.
+- It can't send email, because the free plan blocks it. Problems by email stay on your own computer.
+- **The database is deleted some time after 30 days**, and has no backups. Don't keep real records there.
+
+## Any other server
+
+This way hasn't been tried, so test each step.
 
 ## What you need
 

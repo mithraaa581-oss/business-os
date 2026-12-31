@@ -1,0 +1,10 @@
+**/.env
+**/.venv
+**/node_modules
+**/__pycache__
+**/dist
+**/*.tsbuildinfo
+.git
+frontend/design-backup-*
+*.mp4
+*.pptx

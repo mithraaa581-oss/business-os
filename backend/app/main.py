@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from sqlalchemy import text
 
-from app import scheduler
+from app import scheduler, website
 from app.api import (
     activity, agents, analytics, approvals, assistant, authentication, autopilot, dashboard,
     collaborations, guide, simulator, workflows,
@@ -46,6 +46,9 @@ async def guard_and_log(request: Request, call_next):
             return error_response(403, "origin_not_allowed", "This origin isn't allowed.")
     started = time.perf_counter()
     response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "same-origin"
     elapsed = (time.perf_counter() - started) * 1000
     log.info(
         "%s %s %s %.0fms", request.method, request.url.path, response.status_code, elapsed
@@ -64,3 +67,6 @@ for module in (
     activity, collaborations, simulator,
 ):
     app.include_router(module.router)
+
+if settings.frontend_dir:
+    website.install(app, settings.frontend_dir)
