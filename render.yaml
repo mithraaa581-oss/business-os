@@ -22,3 +22,12 @@ services:
         value: "yes"
       - key: GEMINI_API_KEY
         sync: false # Render asks for it. Never write it here
+      # Problems by email. Off until the two secrets are filled in. See DEPLOY.md
+      - key: INBOX_USER
+        value: businessos.agents@gmail.com
+      - key: INBOX_ACCOUNTS
+        value: "yes"
+      - key: INBOX_PASSWORD
+        sync: false
+      - key: INBOX_RELAY_URL
+        sync: false

@@ -4,6 +4,9 @@
 
 Nine agents watch your stock, money and customers. You make every decision.
 
+**Try it: https://business-os-ri50.onrender.com** (choose **Explore Business OS**, no sign-up; the first visit can take a
+minute to wake). Slides: [Business-OS.pptx](Business-OS.pptx).
+
 Sign-in, the overview, analytics and all nine agents work on real records. With a Gemini or Claude API
 key, BIZIQ answers typed questions and follow-ups, plans workflows from a sentence, and **Autopilot** looks
 into new warnings by itself and prepares what to do. People approve everything. Voice is not built.
@@ -226,10 +229,12 @@ latest emailed problem while the agents work on it. `services/inbox_service.py` 
 To set it up, fill in the `INBOX_` settings in `backend/.env`, then run `.venv\Scripts\python scripts\check_inbox.py`
 in `backend`. With `INBOX_BUSINESS=demo` the agents use the newest demo business (development only), so open the demo first.
 
-- Only `INBOX_FROM` is listened to and, with `INBOX_ACCOUNTS=yes`, anyone with an account, about their own business.
+- For a demo, anyone can write from their own address. The subject carries a code that ties the email to that demo.
+- Otherwise only `INBOX_FROM` is listened to and, with `INBOX_ACCOUNTS=yes`, anyone with an account, about their own business.
 - The mail server has to confirm the sender (DMARC). Replies go only to that person.
 - Anything for a customer or supplier still waits on the Approvals page.
 - Replies, automatic messages and attachments aren't read. At most 30 problems per business in 24 hours, 100 in all.
+- Where the host blocks sending email, replies go through `scripts/mail_relay.gs`. See DEPLOY.md.
 - It works only while the backend is on. Emails opened in Gmail first, or older than about a day, are skipped.
 
 ### How problems are closed

@@ -55,7 +55,7 @@ These are common criteria. Replace them with your competition's own.
 - **Is the simulator a prediction?** No. It is arithmetic on an average month, with its assumptions listed.
 - **Does it send emails or orders?** Yes, by email, but only after a person approves a message and then chooses to send it. In
   the demo, email goes only to a test address. Agents and Autopilot can't send anything
-  to customers or suppliers. If problems by email are set up, BIZIQ answers the owner's own address by itself.
+  to customers or suppliers. If problems by email are set up, BIZIQ answers the person who wrote by itself.
 - **What does it cost to run?** Checks are free rules. The AI runs when someone asks, or when Autopilot sees
   something new or worse, at most 6 times in 24 hours by itself.
 - **Is this real customer data?** No. The company and its records are made up.

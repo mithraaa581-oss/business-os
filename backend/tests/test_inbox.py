@@ -1,6 +1,8 @@
 """Problems sent by email: who is listened to, what the agents do, and who gets the answer."""
 
 import imaplib
+import io
+import json
 from contextlib import nullcontext
 from email import message_from_bytes, policy
 
@@ -8,6 +10,7 @@ import pytest
 from sqlalchemy import func, select
 
 from app.core.config import Settings
+from app.core.errors import AppError
 from app.database.models import Approval, AssistantRequest, AuditLog, User
 from app.services import email_service, inbox_service
 from tests.test_assistant import ai, claude, gemini, sign_in, use_settings  # noqa: F401  (fixtures)
@@ -17,9 +20,9 @@ OWNER, BOX = "me@gmail.com", "shop@gmail.com"
 PASSED = "mx.google.com; dkim=pass header.i=@gmail.com; spf=pass; dmarc=pass (p=NONE) header.from=gmail.com"
 
 
-def raw(sender=OWNER, checked=PASSED, body="We are running out of coffee.", **headers):
+def raw(sender=OWNER, checked=PASSED, body="We are running out of coffee.", subject="Coffee", **headers):
     lines = [f"Authentication-Results: {checked}"] if checked else []
-    lines += [f"From: Me <{sender}>", f"To: {BOX}", "Subject: Coffee", "Message-ID: <one@gmail.com>"]
+    lines += [f"From: Me <{sender}>", f"To: {BOX}", f"Subject: {subject}", "Message-ID: <one@gmail.com>"]
     lines += [f"{name.replace('_', '-')}: {value}" for name, value in headers.items()]
     return "\r\n".join([*lines, "", body]).encode()
 
@@ -43,9 +46,9 @@ class Server:
 
     def uid(self, command, *args):
         if command == "SEARCH":
-            sender = args[-1].strip('"').encode()
+            wanted = args[-1].strip('"').encode()
             return "OK", [b" ".join(b"%d" % i for i, mail in enumerate(self.mail) if i not in self.read
-                                    and (self.careless or sender in mail))]
+                                    and (self.careless or wanted in mail))]
         if command == "FETCH":
             assert "PEEK" in args[1]
             return "OK", [(b"1", self.mail[int(args[0])]), b")"]
@@ -62,11 +65,13 @@ class Server:
 def server(monkeypatch):
     box = Server()
     values = {"inbox_user": BOX, "inbox_password": "ab cd", "inbox_from": OWNER, "inbox_business": "demo", "inbox_accounts": "",
+              "inbox_relay_url": "",
               "environment": "development", "allowed_origins": "http://localhost:5173"}
     box.values = values
     monkeypatch.setattr(inbox_service, "Settings", lambda: Settings(**values))
     monkeypatch.setattr(inbox_service.imaplib, "IMAP4_SSL", box)
     monkeypatch.setattr(inbox_service, "_refused", None)
+    monkeypatch.setattr(inbox_service, "_not_ours", set())
     return box
 
 
@@ -100,7 +105,7 @@ def test_an_emailed_problem_is_worked_on_and_answered(ai, sign_in, db, server, r
     assert "localhost" not in str(message)
     server.values["allowed_origins"] = "https://shop.test"
     user = db.get(User, db.get(AssistantRequest, request_id).user_id)
-    online = inbox_service.compose(inbox_service.Settings(), user, [("A", ["b"])], "x", "")
+    online = inbox_service.compose(inbox_service.Settings(), user, [("A", ["b"])], "x", "", OWNER)
     assert all("https://shop.test/approvals" in online.get_body(kind).get_content() for kind in ("plain", "html"))
     assert "&lt;low&gt;" in message.get_body("html").get_content()
     assert db.scalar(select(Approval.status).where(Approval.reason == REASON) if hasattr(Approval, "reason")
@@ -179,7 +184,6 @@ def test_the_senders_own_account_is_used_by_default(sign_in, db, server):  # noq
 def test_people_with_an_account_are_answered_about_their_own_business(
         sign_in, db, server, replies, monkeypatch):  # noqa: F811
     client = sign_in("owner")
-    assert client.get("/api/assistant/email").json() == {"to": BOX, "sender": OWNER, "latest": None}  # the demo
     user = db.scalar(select(User).where(User.role_key == "owner").limit(1))
     user.organisation.is_demo, user.email = False, "client@gmail.com"
     db.commit()
@@ -188,7 +192,7 @@ def test_people_with_an_account_are_answered_about_their_own_business(
     assert inbox_service.claim_new(db) == [] and not server.read  # never even fetched
     server.values["inbox_accounts"] = "yes"
     assert client.get("/api/assistant/email").json() == {
-        "to": BOX, "sender": "client@gmail.com", "latest": None}
+        "to": BOX, "sender": "client@gmail.com", "subject": inbox_service.SUBJECT, "latest": None}
     [request_id] = inbox_service.claim_new(db)
     assert db.get(AssistantRequest, request_id).organisation_id == user.organisation_id
     shown = client.get("/api/assistant/email").json()["latest"]
@@ -200,6 +204,65 @@ def test_people_with_an_account_are_answered_about_their_own_business(
     db.commit()
     server.mail.append(raw(sender="client@gmail.com", X_Other="1"))
     assert inbox_service.claim_new(db) == [] and server.read == {0}
+
+
+STRANGER = "judge@gmail.com"
+
+
+def test_anyone_can_email_about_the_demo_they_are_looking_at(
+        sign_in, db, server, replies, monkeypatch):  # noqa: F811
+    client = sign_in("owner")
+    server.values |= {"environment": "production", "inbox_from": ""}
+    shown = client.get("/api/assistant/email").json()
+    assert shown["to"] == BOX and shown["sender"] is None
+    server.mail.append(raw(sender=STRANGER, subject=shown["subject"]))
+    [request_id] = inbox_service.claim_new(db)
+    request = db.get(AssistantRequest, request_id)
+    assert request.question == f"{inbox_service.SUBJECT}\nWe are running out of coffee."
+    use_settings(monkeypatch)
+    inbox_service.handle(lambda: nullcontext(db), request_id)
+    assert replies[0][0]["To"] == STRANGER and "demo shop" not in replies[0][0]["Subject"]
+    assert inbox_service.claim_new(db) == []
+
+
+@pytest.mark.parametrize("change", ["code", "forged", "real", "switched off"])
+def test_a_demo_code_only_opens_its_own_demo(sign_in, db, server, change):  # noqa: F811
+    client = sign_in("owner")
+    subject, checked = client.get("/api/assistant/email").json()["subject"], PASSED
+    user = db.scalar(select(User).where(User.role_key == "owner").limit(1))
+    if change == "code":
+        subject = subject[:-2] + ("0" if subject[-2] != "0" else "1") + ")"
+    elif change == "forged":
+        checked = "mx.google.com; dmarc=fail header.from=gmail.com"
+    elif change == "real":
+        user.organisation.is_demo = False
+    else:
+        user.is_active = False
+    db.commit()
+    # Even from the owner, whose other emails are about the newest demo.
+    server.mail += [raw(sender=STRANGER, checked=checked, subject=subject), raw(checked=checked, subject=subject)]
+    assert inbox_service.claim_new(db) == []
+    assert server.read == ({0, 1} if change == "forged" else set())  # the rest may be another site's
+    assert not db.scalar(select(func.count(AssistantRequest.id)))
+
+
+def test_replies_can_go_through_the_mail_script(sign_in, db, server, replies, monkeypatch):  # noqa: F811
+    sign_in("owner")
+    user, posted, answers = db.scalar(select(User).limit(1)), [], [b'{"sent": true}', b"<html>Error</html>"]
+    monkeypatch.setattr(inbox_service.urllib.request, "urlopen", lambda request, timeout: (
+        posted.append((request.full_url, json.loads(request.data))), io.BytesIO(answers.pop(0)))[1])
+    message = inbox_service.compose(inbox_service.Settings(), user, [("A", ["b"])], "Tea", "", STRANGER)
+    server.values["inbox_relay_url"] = "https://script.google.com/macros/s/x/exec"
+    inbox_service.reply(inbox_service.Settings(), message)
+    [(url, mail)] = posted
+    assert url.endswith("/x/exec") and (mail["to"], mail["subject"]) == (STRANGER, "Re: Tea")
+    assert "A\nb" in mail["text"] and "<h2" in mail["html"] and not replies
+    with pytest.raises(AppError):
+        inbox_service.reply(inbox_service.Settings(), message)
+    server.values["inbox_relay_url"] = "https://evil.test/"
+    with pytest.raises(AppError):
+        inbox_service.reply(inbox_service.Settings(), message)
+    assert len(posted) == 2
 
 
 def test_words_come_from_html_and_leave_the_signature(server):

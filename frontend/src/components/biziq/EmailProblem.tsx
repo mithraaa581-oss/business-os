@@ -4,8 +4,6 @@ import { Link } from 'react-router'
 import { buttonVariants } from '@/components/ui/button'
 import { api } from '@/services/api'
 
-const SUBJECT = 'A problem in my business'
-
 const STATUS = {
   running: 'Your email arrived. The agents are working on it now.',
   completed: 'The agents worked on your last email and replied. Check your inbox and Spam.',
@@ -16,13 +14,13 @@ const STATUS = {
 export function EmailProblem({ problem }: { problem: string }) {
   const email = useQuery({ queryKey: ['problem-email'], queryFn: api.problemEmail, refetchInterval: 3_000 })
   if (!email.data) return null
-  const { to, sender, latest } = email.data
+  const { to, sender, subject, latest } = email.data
   const body = problem.trim() || 'Describe your problem here.'
-  const mailto = `mailto:${to}?subject=${encodeURIComponent(SUBJECT)}&body=${encodeURIComponent(body)}`
+  const mailto = `mailto:${to}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
   const gmail = `https://mail.google.com/mail/?${new URLSearchParams({
-    authuser: sender, view: 'cm', fs: '1', to, su: SUBJECT, body,
+    ...(sender && { authuser: sender }), view: 'cm', fs: '1', to, su: subject, body,
   })}`
-  const usesGmail = sender.endsWith('@gmail.com')
+  const usesGmail = !sender || sender.endsWith('@gmail.com')
   return (
     <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3 border-t pt-5">
       <div className="min-w-0 flex-1 basis-72">
@@ -32,9 +30,15 @@ export function EmailProblem({ problem }: { problem: string }) {
         </h3>
         <p className="mt-1 text-sm break-words text-muted-foreground">
           Send it to <span className="font-medium text-foreground">{to}</span> from{' '}
-          <span className="font-medium text-foreground">{sender}</span>. The agents start by themselves and reply
-          with the evidence.
+          {sender ? <span className="font-medium text-foreground">{sender}</span> : 'your own email'}. The agents
+          start by themselves and reply with the evidence.
         </p>
+        {!sender && (
+          <p className="mt-2 text-sm break-words text-muted-foreground">
+            Keep this subject, so the agents know it's about this demo shop:{' '}
+            <span className="font-medium text-foreground">{subject}</span>
+          </p>
+        )}
         <p className="mt-2 text-sm">
           <strong className="font-semibold">Can't see the reply?</strong> It may be in your Spam folder. Open it there and
           choose “Report not spam”.

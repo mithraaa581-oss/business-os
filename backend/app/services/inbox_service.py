@@ -1,15 +1,20 @@
 """Problems sent by email. Someone writes to a separate mailbox, the agents work on it, and the
 answer goes back with its evidence.
 
-Only the owner's address is listened to and, if INBOX_ACCOUNTS is yes, people with an account, each about
-their own business. The mail server has to confirm who sent it. Replies go to that person and nowhere else. What agents prepare still waits on the Approvals page.
+INBOX_FROM is listened to and, if INBOX_ACCOUNTS is yes, people with an account, each about their own
+business. Anyone can write about a demo, with the code its page shows, because its records are made up.
+The mail server has to confirm who sent it. Replies go to that person and nowhere else. What agents prepare still waits on the Approvals page.
 """
 
+import hashlib
+import hmac
 import html
 import imaplib
+import json
 import logging
 import re
 import time
+import urllib.request
 from collections.abc import Callable
 from contextlib import AbstractContextManager
 from datetime import UTC, datetime, timedelta
@@ -23,6 +28,7 @@ from sqlalchemy.orm import Session
 
 from app.agents.registry import REGISTRY
 from app.core.config import Settings
+from app.core.errors import AppError
 from app.core.permissions import AGENTS_RUN
 from app.database.models import AssistantRequest, AuditLog, Organisation, User
 from app.orchestrator import coordinator, solver
@@ -38,13 +44,17 @@ MAX_WORDS_LENGTH = 2000  # characters, as on the page
 DAILY_LIMIT = 30  # problems in 24 hours for one business, so a mail loop can't use up the AI quota
 TOTAL_LIMIT = 100  # for all of them together
 WAIT_AFTER_REFUSAL = 600  # seconds. Repeated wrong passwords can lock a mailbox
+SUBJECT = "A problem in my business"
+DEMO_CODE = re.compile(r"\s*\(demo shop (\d{1,9})-([0-9a-f]{12})\)", re.IGNORECASE)
+RELAY_HOST = "https://script.google.com/"
 LABELS = ("Finding", "Evidence", "Problem", "Action", "Impact")
 
+_not_ours: set[bytes] = set()  # demo codes from another copy of the site, so they aren't fetched every time
 _refused: tuple[tuple[str, str], float] | None = None  # the sign-in that failed, and when
 
 
 def ready(settings: Settings) -> bool:
-    return bool(settings.inbox_user and settings.inbox_secret and settings.inbox_from)
+    return bool(settings.inbox_user and settings.inbox_secret)
 
 
 def plain(address: str) -> str:
@@ -52,11 +62,27 @@ def plain(address: str) -> str:
 
 
 def listened_to(db: Session, settings: Settings) -> list[str]:
-    found = {plain(settings.inbox_from)}
+    found = {plain(settings.inbox_from)} - {""}
     if settings.inbox_accounts == "yes":
         found |= set(db.scalars(select(User.email).join(Organisation).where(
             User.is_active, Organisation.is_demo.is_(False))))
     return sorted(found - {plain(settings.inbox_user)})  # or it could answer itself
+
+
+def demo_code(settings: Settings, user: User) -> str:
+    """Ties an email to one demo. It can't be guessed, and another copy of the site gives a different one."""
+    seed = f"{user.id}:{user.created_at.timestamp()}:{user.email}"
+    signed = hmac.new(settings.inbox_secret.encode(), seed.encode(), hashlib.sha256).hexdigest()
+    return f"(demo shop {user.id}-{signed[:12]})"
+
+
+def demo_asker(db: Session, settings: Settings, subject: str) -> User | None:
+    code = DEMO_CODE.search(subject)
+    user = db.scalar(select(User).join(Organisation).where(
+        User.id == int(code[1]), User.is_active, Organisation.is_demo)) if code else None
+    if not user or not hmac.compare_digest(demo_code(settings, user), code[0].strip().lower()):
+        return None
+    return user if AGENTS_RUN in {p.key for p in user.role.permissions} else None
 
 
 def is_genuine(message: EmailMessage, settings: Settings, expected: str) -> bool:
@@ -95,6 +121,7 @@ def words(message: EmailMessage) -> str:
     text = re.split(r"(?m)^-- ?\r?$", text)[0]  # the signature
     subject = email_service.one_line(str(message.get("Subject", "")))
     text = "\n".join(line.strip() for line in text.splitlines() if line.strip())
+    subject = DEMO_CODE.sub("", subject)
     return "\n".join(filter(None, [subject, text])).replace("\x00", "")[:MAX_WORDS_LENGTH].strip()
 
 
@@ -121,7 +148,8 @@ class Emailed(BaseModel):
 
 class Address(BaseModel):
     to: str
-    sender: str  # the address it has to come from
+    sender: str | None  # the address it has to come from, if that matters
+    subject: str
     latest: Emailed | None = None  # so the page can show the agents at work on it
 
 
@@ -140,16 +168,19 @@ def address_for(db: Session, user: User) -> Address | None:
     settings = Settings()
     if not ready(settings):
         return None
-    sender = plain(settings.inbox_from) if user.organisation.is_demo else user.email
+    if user.organisation.is_demo:
+        return Address(to=plain(settings.inbox_user), sender=None, latest=latest(db, user),
+                       subject=f"{SUBJECT} {demo_code(settings, user)}")
+    sender = user.email
     if sender not in listened_to(db, settings):
         return None
     found = asker(db, settings, sender)
     if not found or found.organisation_id != user.organisation_id:
         return None
-    return Address(to=plain(settings.inbox_user), sender=sender, latest=latest(db, user))
+    return Address(to=plain(settings.inbox_user), sender=sender, subject=SUBJECT, latest=latest(db, user))
 
 
-def _accept(db: Session, user: User, message: EmailMessage) -> int | None:
+def _accept(db: Session, user: User, message: EmailMessage, sender: str) -> int | None:
     """Saves one problem. The audit entry remembers which message to answer."""
     message_id = email_service.one_line(str(message.get("Message-ID", "")))[:500]
     received = select(func.count()).select_from(AuditLog).where(AuditLog.action == RECEIVED)
@@ -170,8 +201,8 @@ def _accept(db: Session, user: User, message: EmailMessage) -> int | None:
     db.flush()
     audit_service.record(
         db, user.organisation_id, RECEIVED, f"{user.full_name} emailed a problem to BIZIQ",
-        details={"request_id": request.id, "message_id": message_id,
-                 "subject": email_service.one_line(str(message.get("Subject", "")))[:200],
+        details={"request_id": request.id, "message_id": message_id, "sender": sender,
+                 "subject": DEMO_CODE.sub("", email_service.one_line(str(message.get("Subject", ""))))[:200],
                  "attachments": any(True for _ in message.iter_attachments())})
     db.commit()
     return request.id
@@ -189,30 +220,41 @@ def sign_in(settings: Settings) -> imaplib.IMAP4_SSL:
 
 def _collect(box: imaplib.IMAP4_SSL, db: Session, settings: Settings) -> list[int]:
     box.select("INBOX")
-    return [request_id for sender in listened_to(db, settings)
+    return [request_id for sender in [*listened_to(db, settings), None]
             for request_id in _collect_from(box, db, settings, sender)]
 
 
-def _collect_from(box: imaplib.IMAP4_SSL, db: Session, settings: Settings, sender: str) -> list[int]:
+def _collect_from(box: imaplib.IMAP4_SSL, db: Session, settings: Settings, sender: str | None) -> list[int]:
+    """From one address or, without one, everything about a demo."""
     since = (datetime.now(UTC) - timedelta(days=1)).date()
     month = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()[since.month - 1]
-    address = re.sub(r'["\\\s]', "", sender)
-    _, found = box.uid("SEARCH", "UNSEEN", "SINCE", f"{since.day}-{month}-{since.year}", "FROM", f'"{address}"')
+    wanted = ("FROM", re.sub(r'["\\\s]', "", sender)) if sender else ("SUBJECT", "demo shop")
+    _, found = box.uid("SEARCH", "UNSEEN", "SINCE", f"{since.day}-{month}-{since.year}", wanted[0], f'"{wanted[1]}"')
     accepted = []
     for uid in (found[0] or b"").split():
+        if uid in _not_ours:
+            continue
         _, parts = box.uid("FETCH", uid, f"(BODY.PEEK[]<0.{MAX_BYTES}>)")
         raw = next((part[1] for part in parts if isinstance(part, tuple)), None)
         if raw is None:
             continue
         message = message_from_bytes(raw, policy=policy.default)
-        if not is_genuine(message, settings, sender):
+        subject = email_service.one_line(str(message.get("Subject", "")))
+        about_demo = bool(DEMO_CODE.search(subject))
+        if about_demo != (sender is None):
+            continue
+        writer = sender or parseaddr(str(message.get("From", "")))[1].lower()
+        if about_demo and not demo_asker(db, settings, subject):
+            _not_ours.add(uid)  # stays unread, for the copy of the site it belongs to
+            continue
+        if not is_genuine(message, settings, writer):
             log.warning("ignored an email whose sender couldn't be confirmed")
         elif is_new_problem(message):
-            user = asker(db, settings, sender)
+            user = demo_asker(db, settings, subject) if about_demo else asker(db, settings, writer)
             if not user:
                 log.warning("no business to look at. Open the demo, or check INBOX_BUSINESS and INBOX_FROM")
                 continue  # stays unread, so it is picked up once there is one
-            if request_id := _accept(db, user, message):
+            if request_id := _accept(db, user, message, writer):
                 accepted.append(request_id)
         box.uid("STORE", uid, "+FLAGS", r"(\Seen)")
     return accepted
@@ -280,7 +322,7 @@ def sections(db: Session, request: AssistantRequest, attachments: bool) -> list[
 
 
 def compose(settings: Settings, user: User, parts: list[tuple[str, list[str]]],
-            subject: str, message_id: str) -> EmailMessage:
+            subject: str, message_id: str, sender: str) -> EmailMessage:
     organisation = user.organisation
     site = settings.allowed_origins.split(",")[0].strip().rstrip("/")
     # Links to this computer look like spam to mail filters, and don't open on a phone.
@@ -291,8 +333,7 @@ def compose(settings: Settings, user: User, parts: list[tuple[str, list[str]]],
               + ". Replies aren't read. For a new problem, send a new email.")
     message = EmailMessage()
     message["From"] = formataddr(("Business OS", settings.inbox_user))
-    # Never anyone else. People in a demo have made-up addresses, and only the owner can email about one.
-    message["To"] = plain(settings.inbox_from) if organisation.is_demo else user.email
+    message["To"] = sender  # the person who wrote, whose address was confirmed. Never anyone else
     message["Subject"] = f"Re: {email_service.one_line(subject) or 'Your problem'}"
     message["Message-ID"] = make_msgid(domain=settings.inbox_user.rsplit("@", 1)[-1])
     message["Auto-Submitted"] = "auto-replied"
@@ -316,6 +357,32 @@ def compose(settings: Settings, user: User, parts: list[tuple[str, list[str]]],
     return message
 
 
+def _relay(url: str, message: EmailMessage) -> None:
+    """Sends over HTTPS, through a script that belongs to the same mailbox."""
+    if not url.startswith(RELAY_HOST):
+        raise AppError(502, "email_failed", f"INBOX_RELAY_URL must start with {RELAY_HOST}")
+    data = json.dumps({"to": message["To"], "subject": message["Subject"],
+                       "text": message.get_body(("plain",)).get_content(),
+                       "html": message.get_body(("html",)).get_content()}).encode()
+    request = urllib.request.Request(url, data, {"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS * 2) as answer:
+            sent = json.loads(answer.read(10_000)).get("sent") is True
+    except (OSError, ValueError, AttributeError) as exc:  # never the address, which is private
+        log.warning("the mail script couldn't be used: %s", type(exc).__name__)
+        sent = False
+    if not sent:
+        raise AppError(502, "email_failed", "The mail script didn't send the reply. Check INBOX_RELAY_URL.")
+
+
+def reply(settings: Settings, message: EmailMessage) -> None:
+    if settings.inbox_relay_url and (url := settings.inbox_relay_url.get_secret_value().strip()):
+        _relay(url, message)
+    else:
+        email_service.transmit(message, email_service.Mailbox(
+            settings.inbox_smtp_host, 587, settings.inbox_user, settings.inbox_secret))
+
+
 def handle(open_session: Callable[[], AbstractContextManager[Session]], request_id: int) -> None:
     """Has the agents work on one emailed problem, then answers the email."""
     with open_session() as db:
@@ -334,10 +401,8 @@ def handle(open_session: Callable[[], AbstractContextManager[Session]], request_
             AuditLog.organisation_id == request.organisation_id, AuditLog.action == RECEIVED,
             AuditLog.details["request_id"].as_integer() == request_id))
         user = db.get(User, request.user_id)
-        email_service.transmit(
-            compose(settings, user, sections(db, request, received["attachments"]),
-                    received["subject"], received["message_id"]),
-            email_service.Mailbox(settings.inbox_smtp_host, 587, settings.inbox_user, settings.inbox_secret))
+        reply(settings, compose(settings, user, sections(db, request, received["attachments"]),
+                                received["subject"], received["message_id"], received["sender"]))
         audit_service.record(
             db, request.organisation_id, REPLIED, f"BIZIQ answered {user.full_name} by email",
             agent_name="BIZIQ", details={"request_id": request_id})

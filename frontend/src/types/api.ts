@@ -543,6 +543,8 @@ export interface Collaboration extends CollaborationSummary {
 
 export interface ProblemEmail {
   to: string
-  sender: string
+  /** The address it has to come from. Null for a demo, where any address will do. */
+  sender: string | null
+  subject: string
   latest: { id: number; question: string; status: 'running' | 'completed' | 'failed'; created_at: string } | null
 }

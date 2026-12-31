@@ -14,9 +14,20 @@ one program. GitHub builds and opens that program after every upload (`.github/w
 
 On the free plans, when this was written:
 - The site sleeps after 15 quiet minutes, and the next visit takes about a minute. Schedules and Autopilot stop meanwhile.
-- It can't send email, because Render's free plan blocks it. Problems by email stay on your own computer.
+- Render blocks its free plan from sending email directly. Problems by email use the small script below instead.
+  Approved messages to customers and suppliers can't be emailed from the site; people send those themselves.
 - Neon keeps 1 GB of records with no end date, and can go back 6 hours. For real customers, make your own backups with
   `pg_dump`, or pay for a plan that does.
+
+### Problems by email, online
+
+1. Signed in to Google as the `INBOX_USER` mailbox, open https://script.google.com and choose **New project**.
+2. Replace what is there with `backend/scripts/mail_relay.gs`, and save.
+3. Choose **Deploy**, **New deployment**, type **Web app**. Execute as **Me**, access **Anyone**. Deploy, and allow it to send email.
+4. In Render, open the website, then **Environment**. Add `INBOX_RELAY_URL` (the web app address, ending in `/exec`) and
+   `INBOX_PASSWORD` (the mailbox's Gmail app password). Save, and the box appears on the Overview page.
+
+Keep both private: anyone with that address can send email as the mailbox. Gmail allows 100 of these a day.
 
 ## Any other server
 

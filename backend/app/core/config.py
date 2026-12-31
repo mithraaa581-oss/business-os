@@ -47,6 +47,8 @@ class Settings(BaseSettings):
     inbox_business: Literal["", "demo"] = ""  # blank: the business of the account with that address
     inbox_imap_host: str = "imap.gmail.com"
     inbox_smtp_host: str = "smtp.gmail.com"
+    # Hosts that block sending email: the address of the script in scripts/mail_relay.gs. Keep it private.
+    inbox_relay_url: SecretStr | None = None
     inbox_checked_by: str = "mx.google.com"  # whose check of the sender is trusted
 
     @property
