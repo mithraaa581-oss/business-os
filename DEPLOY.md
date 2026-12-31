@@ -1,19 +1,22 @@
 # Put BUSINESS OS online
 
-## The quick way: Render
+## The quick way: Render and Neon
 
-`render.yaml` describes the website and its database, and `Dockerfile` builds them into one program. GitHub builds and
-opens that program after every upload (`.github/workflows/check.yml`).
+Render runs the website, and Neon keeps the records. `render.yaml` describes the website and `Dockerfile` builds it into
+one program. GitHub builds and opens that program after every upload (`.github/workflows/check.yml`).
 
-1. Sign in to https://dashboard.render.com with GitHub.
-2. Choose **New**, then **Blueprint**, and pick this repository.
-3. Paste a Gemini API key when Render asks for `GEMINI_API_KEY`. Demo visitors use it; set `DEMO_AI` to `no` to stop that.
+1. At https://neon.com, create a project in the Singapore region. Choose **Connect**, turn **Connection pooling** off, and
+   copy the connection string. It holds a password, so keep it private.
+2. At https://dashboard.render.com, sign in with GitHub. Choose **New**, then **Blueprint**, and pick this repository.
+3. When Render asks, paste the connection string as `DATABASE_URL`, and a Gemini API key as `GEMINI_API_KEY`. Demo visitors
+   use that key; set `DEMO_AI` to `no` to stop that.
 4. Apply, and wait for the build. Render shows the address, ending in `onrender.com`.
 
-On the free plan, when this was written:
+On the free plans, when this was written:
 - The site sleeps after 15 quiet minutes, and the next visit takes about a minute. Schedules and Autopilot stop meanwhile.
-- It can't send email, because the free plan blocks it. Problems by email stay on your own computer.
-- **The database is deleted some time after 30 days**, and has no backups. Don't keep real records there.
+- It can't send email, because Render's free plan blocks it. Problems by email stay on your own computer.
+- Neon keeps 1 GB of records with no end date, and can go back 6 hours. For real customers, make your own backups with
+  `pg_dump`, or pay for a plan that does.
 
 ## Any other server
 
