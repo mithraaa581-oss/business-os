@@ -1,0 +1,5 @@
+-r requirements.txt
+pytest>=8,<10
+httpx2
+# Bundled PostgreSQL binaries, used only by scripts/dev_db.py. Needs Python 3.9-3.12.
+pgserver==0.1.4

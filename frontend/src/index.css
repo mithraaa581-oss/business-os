@@ -1,0 +1,294 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/inter/opsz.css';
+@import '@fontsource-variable/cormorant-garamond/wght.css';
+
+/* Design tokens. `static` keeps tokens that are only referenced from inline styles. */
+@theme static {
+  /* Inter's optical-size axis gives headings their tighter display cut automatically. */
+  --font-sans: 'Inter Variable', system-ui, sans-serif;
+  /* Page titles, large headings and the logo. Too fine for small text or figures in tables. */
+  --font-display: 'Cormorant Garamond Variable', Georgia, serif;
+
+  /* The whole type scale. Headings are semibold; 700 is not used. */
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.125rem;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.25rem;
+  --text-base: 0.9375rem;
+  --text-base--line-height: 1.5rem;
+  --text-lg: 1.0625rem;
+  --text-lg--line-height: 1.5rem;
+  --text-xl: 1.25rem;
+  --text-xl--line-height: 1.75rem;
+  --text-2xl: 1.625rem;
+  --text-2xl--line-height: 2rem;
+  --text-2xl--letter-spacing: -0.015em;
+  --text-3xl: 2.125rem;
+  --text-3xl--line-height: 2.5rem;
+  --text-3xl--letter-spacing: -0.022em;
+
+  /* Warm ivory, cream, navy, soft blue, sage and gold. */
+  --color-background: #f7f5ef;
+  --color-card: #ffffff;
+  --color-foreground: #172b46;
+  /* Muted slate #64748b, a little deeper so small text stays readable on ivory and cream. */
+  --color-muted-foreground: #566579;
+  --color-muted: #efede5;
+  --color-border: #e6e2d9;
+  --color-input: #898c8c;
+  --color-ring: #172b46;
+
+  --color-primary: #172b46;
+  --color-primary-strong: #33618f;
+  --color-primary-soft: #dce6ed;
+  --color-primary-foreground: #ffffff;
+  /* Sage, deep enough for chart marks on white. */
+  --color-secondary: #708a6c;
+  --color-comparison: #c6a879;
+  /* Decoration only: too light for words. */
+  --color-gold: #c6a879;
+  --color-sage: #a8b9a5;
+
+  --color-nav: #172b46;
+  --color-sidebar-foreground: #172b46;
+  --color-sidebar-muted: #566579;
+  --color-sidebar-accent: #e6e2d9;
+
+  --color-success: #4f7d5a;
+  --color-warning: #b7791f;
+  --color-critical: #b3402f;
+  /* For words, where the colours above are too light to read. */
+  --color-success-strong: #3d6647;
+  --color-warning-strong: #85550f;
+
+  /* One quiet accent per agent, used only on its icon. */
+  --color-agent-administration: #4b6584;
+  --color-agent-finance: #3f6f63;
+  --color-agent-customer_service: #94577a;
+  --color-agent-inventory: #86672f;
+  --color-agent-hr: #3f6c98;
+  --color-agent-compliance: #6b5b8c;
+  --color-agent-sales_marketing: #a8593f;
+  --color-agent-business_intelligence: #172b46;
+  --color-agent-risk: #9b3a42;
+}
+
+@utility page-title {
+  font-family: var(--font-display);
+  font-size: 2.375rem;
+  line-height: 1.1;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+@layer base {
+  /* Sizes are in rem, so this scales the whole interface. Set from the account menu. */
+  html[data-text='large'] {
+    font-size: 112.5%;
+  }
+  * {
+    border-color: var(--color-border);
+  }
+  body {
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+    font-family: var(--font-sans);
+    font-size: var(--text-base);
+    line-height: var(--text-base--line-height);
+    font-optical-sizing: auto;
+    /* A tailed l, so it can't be read as 1 in invoice and order numbers. */
+    font-feature-settings: 'cv05';
+    -webkit-font-smoothing: antialiased;
+  }
+  h1 {
+    font-family: var(--font-display);
+  }
+  h1,
+  .font-display {
+    font-variant-numeric: lining-nums;
+  }
+  h1,
+  h2 {
+    text-wrap: balance;
+  }
+  button:not(:disabled),
+  summary,
+  select {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@media print {
+  @page {
+    margin: 16mm;
+  }
+  body {
+    background: white;
+  }
+}
+
+/* BIZIQ's eyes. The reduced-motion rule above stops both. */
+.biziq-eye {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: biziq-blink 5.5s infinite;
+}
+.biziq-scan {
+  animation: biziq-scan 1.8s ease-in-out infinite;
+}
+@keyframes biziq-blink {
+  0%,
+  94%,
+  100% {
+    transform: scaleY(1);
+  }
+  97% {
+    transform: scaleY(0.1);
+  }
+}
+@keyframes biziq-scan {
+  0%,
+  100% {
+    transform: translateX(-4px);
+  }
+  50% {
+    transform: translateX(4px);
+  }
+}
+
+/* The example on the welcome page plays once, each line arriving after the one before it. */
+.welcome-line {
+  animation: welcome-line 0.5s ease-out both;
+}
+@keyframes welcome-line {
+  from {
+    opacity: 0;
+    transform: translateX(-10px);
+  }
+}
+
+/* The welcome page: it arrives once, sections settle in as they are scrolled to, and now and
+   then an agent reports to the centre. Browsers without scroll timelines show sections at once. */
+@media (prefers-reduced-motion: no-preference) {
+  .welcome-enter {
+    animation: welcome-enter 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+  @supports (animation-timeline: view()) {
+    .welcome-reveal {
+      animation: welcome-enter linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry min(100%, 14rem);
+    }
+  }
+}
+@keyframes welcome-enter {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+/* The first screen: ivory easing into the cream section below, with a trace of paper grain. */
+.welcome-hero {
+  position: relative;
+  isolation: isolate;
+  background: linear-gradient(var(--color-background) 35%, var(--color-muted));
+}
+.welcome-hero::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: url('/grain.svg');
+  mask-image: linear-gradient(transparent, black 20%, black 60%, transparent);
+}
+/* The bar under the header appears once the page moves. */
+@supports (animation-timeline: scroll()) {
+  .welcome-header {
+    animation: welcome-header linear both;
+    animation-timeline: scroll();
+    animation-range: 0 4rem;
+  }
+}
+@keyframes welcome-header {
+  from {
+    border-color: transparent;
+    box-shadow: none;
+  }
+  to {
+    box-shadow: 0 6px 24px rgb(23 43 70 / 0.05);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .welcome-menu {
+    animation: welcome-menu 0.2s ease-out;
+  }
+}
+@keyframes welcome-menu {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+/* Keeps an agent's name clear of the ring behind it. */
+.welcome-halo {
+  text-shadow:
+    0 0 3px var(--color-background),
+    0 0 3px var(--color-background),
+    0 0 5px var(--color-background),
+    0 0 5px var(--color-background);
+}
+.welcome-draw {
+  stroke-dasharray: 100 100;
+  animation: welcome-draw 0.9s ease-out both;
+}
+@keyframes welcome-draw {
+  from {
+    stroke-dashoffset: 100;
+  }
+}
+.welcome-node {
+  animation: welcome-node 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+@keyframes welcome-node {
+  from {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+}
+.welcome-float {
+  animation: welcome-float 8s ease-in-out infinite;
+}
+@keyframes welcome-float {
+  50% {
+    transform: translateY(-4px);
+  }
+}
+.welcome-signal {
+  stroke-dasharray: 8 200;
+  stroke-dashoffset: 9;
+  animation: welcome-signal 9.9s ease-in-out infinite;
+}
+@keyframes welcome-signal {
+  from {
+    stroke-dashoffset: 9;
+  }
+  18%,
+  to {
+    stroke-dashoffset: -101;
+  }
+}

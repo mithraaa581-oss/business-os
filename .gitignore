@@ -1,0 +1,12 @@
+.env
+.venv/
+__pycache__/
+.pytest_cache/
+node_modules/
+dist/
+*.tsbuildinfo
+*.log
+
+# An older design kept on this computer only
+frontend/design-backup-*/
+.vscode/

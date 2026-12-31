@@ -1,0 +1,68 @@
+# Put BUSINESS OS online
+
+Nobody has deployed it yet, so treat this as a checklist and test each step. It hasn't been tried on a server.
+
+## What you need
+
+- A server or host that keeps one Python process running all the time. Schedules and Autopilot run
+  inside the backend, so hosts that put idle apps to sleep will stop them.
+- PostgreSQL 16, with backups switched on. `scripts/dev_db.py` is for your own computer only.
+- A domain name with HTTPS. Sign-in doesn't work over plain HTTP in production.
+
+## Steps
+
+1. **Settings.** Give the backend these, through the host's secret settings and never in the frontend:
+
+   | Setting | Value |
+   | --- | --- |
+   | `DATABASE_URL` | `postgresql+psycopg://...` for the new database |
+   | `ENVIRONMENT` | `production` |
+   | `ALLOWED_ORIGINS` | `https://your-domain` |
+   | `GEMINI_API_KEY` or `ANTHROPIC_API_KEY` | A new key, with a spending limit |
+   | `SMTP_...`, `EMAIL_FROM`, `EMAIL_ORGANISATIONS` | Only if approved messages should be emailed. Keep `EMAIL_TEST_TO` blank on a public site, or demo visitors can fill that inbox |
+   | `DEMO_ENABLED` | `true` to offer the demo to visitors |
+   | `DEMO_AI` | `no`, or `yes` if strangers may spend your AI quota |
+
+2. **Backend**, from `backend`:
+
+   ```
+   pip install -r requirements.txt
+   python -m alembic upgrade head
+   python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --proxy-headers --forwarded-allow-ips 127.0.0.1
+   ```
+
+   Run one process. The limits on failed sign-ins and new demos are counted in its memory. The proxy
+   options let it tell visitors apart; without them, everyone shares one limit.
+
+3. **Frontend**, from `frontend`: `npm ci`, then `npm run build`. Serve `frontend/dist`.
+
+4. **One address for both.** Send `/api` to the backend and everything else to the app. With Caddy, which
+   also sets up HTTPS:
+
+   ```
+   your-domain {
+     handle /api/* {
+       reverse_proxy 127.0.0.1:8000
+     }
+     handle {
+       root * /path/to/frontend/dist
+       try_files {path} /index.html
+       file_server
+     }
+   }
+   ```
+
+## Check it
+
+- `https://your-domain/api/health` answers, and `/api/docs` does not.
+- Open the demo in two different browsers. Approve something in one; the other must not change.
+- Register an organisation, sign out and sign back in.
+- Refresh the page on `/analytics`. It should reload, not show "not found".
+- Ask BIZIQ a question, if AI is on.
+- Restore a database backup once, before you need it.
+
+## Before real customers use it
+
+Not built: password reset by email, email confirmation, two-step sign-in, and uploading files.
+Get advice on privacy law for the countries you serve, especially about staff records and sending records
+to an AI provider.
