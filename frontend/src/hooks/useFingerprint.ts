@@ -1,24 +1,30 @@
 import { platformAuthenticatorIsAvailable, startAuthentication, startRegistration } from '@simplewebauthn/browser'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSignIn } from '@/hooks/useSession'
-import { api } from '@/services/api'
+import { ApiError, api } from '@/services/api'
 
 const SET_UP = 'business-os-fingerprint'
 
 /** Whether fingerprint sign-in was set up, or used, in this browser. */
 export function isFingerprintSetUpHere() {
+  return devicesHere().length > 0
+}
+
+/** The ids of this browser's own fingerprint keys. They aren't secret: only the device can use them. */
+function devicesHere(): string[] {
   try {
-    return localStorage.getItem(SET_UP) === 'yes'
+    const saved: unknown = JSON.parse(localStorage.getItem(SET_UP) ?? '[]')
+    return Array.isArray(saved) ? saved.filter((id) => typeof id === 'string') : []
   } catch {
-    return false // storage is blocked
+    return [] // storage is blocked, or holds something older
   }
 }
 
-function rememberHere() {
+function keep(devices: string[]) {
   try {
-    localStorage.setItem(SET_UP, 'yes')
+    localStorage.setItem(SET_UP, JSON.stringify([...new Set(devices)].slice(0, 10)))
   } catch {
-    // Storage is blocked. The button is still on the sign-in page.
+    // Storage is blocked, so fingerprint can't be offered next time. The password still works.
   }
 }
 
@@ -60,10 +66,10 @@ export function useAddFingerprint() {
     mutationFn: async () => {
       const optionsJSON = await api.newPasskeyOptions()
       const credential = await ask(() => startRegistration({ optionsJSON }))
-      return api.addPasskey({ credential, device: deviceName() })
+      await api.addPasskey({ credential, device: deviceName() })
+      keep([credential.id, ...devicesHere()])
     },
     onSuccess: () => {
-      rememberHere()
       return client.invalidateQueries({ queryKey: ['passkeys'] })
     },
   })
@@ -71,10 +77,16 @@ export function useAddFingerprint() {
 
 export function useFingerprintSignIn() {
   return useSignIn(async () => {
-    const optionsJSON = await api.passkeySignInOptions()
+    const optionsJSON = await api.passkeySignInOptions(devicesHere())
     const credential = await ask(() => startAuthentication({ optionsJSON }))
-    const session = await api.passkeySignIn({ credential })
-    rememberHere()
-    return session
+    try {
+      const session = await api.passkeySignIn({ credential })
+      keep([credential.id, ...devicesHere()]) // the last one used comes first
+      return session
+    } catch (error) {
+      // Removed from the account since, so it shouldn't be offered again.
+      if (error instanceof ApiError && error.status === 401) keep(devicesHere().filter((id) => id !== credential.id))
+      throw error
+    }
   })
 }

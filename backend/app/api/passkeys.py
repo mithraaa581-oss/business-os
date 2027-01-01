@@ -11,14 +11,16 @@ from urllib.parse import urlsplit
 
 import webauthn
 from fastapi import APIRouter, Depends, Request, Response
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 from webauthn.helpers import base64url_to_bytes, bytes_to_base64url, options_to_json
 from webauthn.helpers.structs import (
     AuthenticatorAttachment,
     AuthenticatorSelectionCriteria,
+    AuthenticatorTransport,
     PublicKeyCredentialDescriptor,
+    PublicKeyCredentialHint,
     ResidentKeyRequirement,
     UserVerificationRequirement,
 )
@@ -40,6 +42,10 @@ passkey_throttle = LoginThrottle(limit=60, window_seconds=900)  # tries started,
 class NewPasskey(BaseModel):
     credential: dict[str, Any]
     device: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+
+
+class Devices(BaseModel):
+    devices: list[Annotated[str, StringConstraints(max_length=1400)]] = Field(default=[], max_length=MOST)
 
 
 class Proof(BaseModel):
@@ -118,8 +124,9 @@ def new_options(db: Db, user: Owner, origin: Site) -> dict[str, Any]:
         exclude_credentials=[PublicKeyCredentialDescriptor(id=k.credential_id) for k in keys if k.site == host],
         authenticator_selection=AuthenticatorSelectionCriteria(
             authenticator_attachment=AuthenticatorAttachment.PLATFORM,
-            resident_key=ResidentKeyRequirement.REQUIRED,
+            resident_key=ResidentKeyRequirement.DISCOURAGED,  # kept by the device, not saved to an account
             user_verification=UserVerificationRequirement.REQUIRED),
+        hints=[PublicKeyCredentialHint.CLIENT_DEVICE],
     )
     remember(db, options.challenge, user)
     return json.loads(options_to_json(options))
@@ -158,14 +165,21 @@ def remove_passkey(passkey_id: int, db: Db, user: Owner) -> None:
 
 
 @router.post("/sign-in/options")
-def sign_in_options(request: Request, db: Db, origin: Site) -> dict[str, Any]:
+def sign_in_options(body: Devices, request: Request, db: Db, origin: Site) -> dict[str, Any]:
     key = visitor(request)
     if passkey_throttle.blocked(key):
         raise AppError(429, "too_many_attempts", "Too many tries. Wait 15 minutes, or use your password.")
     passkey_throttle.fail(key)
-    # No list of devices is sent: nobody can use this to learn who has an account.
+    # The browser says which devices it remembers, and only those are sent back, whether or not they
+    # exist here. So nobody can use this to learn who has an account.
+    try:
+        known = [PublicKeyCredentialDescriptor(id=base64url_to_bytes(d), transports=[AuthenticatorTransport.INTERNAL])
+                 for d in body.devices]
+    except ValueError as exc:
+        raise AppError(422, "invalid_input", "Sign in with your password.") from exc
     options = webauthn.generate_authentication_options(
-        rp_id=urlsplit(origin).hostname, user_verification=UserVerificationRequirement.REQUIRED)
+        rp_id=urlsplit(origin).hostname, allow_credentials=known,
+        user_verification=UserVerificationRequirement.REQUIRED)
     remember(db, options.challenge, None)
     return json.loads(options_to_json(options))
 

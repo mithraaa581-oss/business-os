@@ -416,6 +416,11 @@ def handle(open_session: Callable[[], AbstractContextManager[Session]], request_
         db.commit()
 
 
+def is_refused(settings: Settings) -> bool:
+    """Whether the mail server turned down the password in use now."""
+    return bool(_refused and _refused[0] == (settings.inbox_user, settings.inbox_secret))
+
+
 def look_now(open_session: Callable[[], AbstractContextManager[Session]]) -> None:
     """For hosts where nothing runs between visits: an open page asks for this. Ends when all is answered."""
     global _looked

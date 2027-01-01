@@ -1,5 +1,5 @@
 import { Fingerprint } from 'lucide-react'
-import type { FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { RETURNING, SLOGAN, TAGLINE } from '@/brand'
 import { Logo } from '@/components/shared/Logo'
 import { Button, buttonVariants } from '@/components/ui/button'
@@ -53,16 +53,16 @@ function LoginForm() {
   )
 }
 
-/** First on the page, and the main button, for someone who has set it up in this browser. */
+/** First on the page, for someone who has set it up in this browser. */
 function FingerprintSignIn() {
   const signIn = useFingerprintSignIn()
   const available = useFingerprintAvailable()
-  if (!available) return null
+  const [offered] = useState(isFingerprintSetUpHere) // stays, so a failed try can say why
+  if (!available || !offered) return null
   return (
     <div className="mb-6 space-y-4">
       <FormError error={signIn.error} />
       <Button
-        variant={isFingerprintSetUpHere() ? 'default' : 'outline'}
         className="h-12 w-full"
         disabled={signIn.isPending}
         onClick={() => signIn.mutate(undefined)}

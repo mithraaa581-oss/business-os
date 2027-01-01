@@ -65,7 +65,7 @@ def add(site, device, **how):
 
 
 def sign_in(site, device, **how):
-    options = site.post(f"{URL}/sign-in/options").json()
+    options = site.post(f"{URL}/sign-in/options", json={}).json()
     return site.post(f"{URL}/sign-in", json={"credential": device.sign(options, **how)})
 
 
@@ -84,10 +84,10 @@ def test_the_owner_sets_up_a_fingerprint_and_opens_their_organisation_with_it(si
 def test_an_answer_works_once_and_only_for_a_while(site, db):
     device = Device()
     add(site, device)
-    proof = {"credential": device.sign(site.post(f"{URL}/sign-in/options").json())}
+    proof = {"credential": device.sign(site.post(f"{URL}/sign-in/options", json={}).json())}
     assert site.post(f"{URL}/sign-in", json=proof).status_code == 200
     assert site.post(f"{URL}/sign-in", json=proof).status_code == 400
-    late = device.sign(site.post(f"{URL}/sign-in/options").json())
+    late = device.sign(site.post(f"{URL}/sign-in/options", json={}).json())
     db.execute(update(PasskeyChallenge).values(expires_at=datetime.now(UTC) - timedelta(seconds=1)))
     assert site.post(f"{URL}/sign-in", json={"credential": late}).status_code == 400
     invented = device.sign({"challenge": b64(secrets.token_bytes(32))})
@@ -145,3 +145,12 @@ def test_nonsense_is_refused_and_the_demo_has_no_fingerprints(site, db):
     db.expire_all()
     assert site.post(f"{URL}/new/options").status_code == 403
     assert db.scalar(select(Passkey.id)) is None
+
+
+def test_the_browser_is_asked_only_for_the_devices_it_remembers(site):
+    ids = [b64(b"one of mine"), b64(b"never seen here")]
+    asked = site.post(f"{URL}/sign-in/options", json={"devices": ids}).json()["allowCredentials"]
+    assert [(c["id"], c["transports"]) for c in asked] == [(i, ["internal"]) for i in ids]
+    assert site.post(f"{URL}/sign-in/options", json={"devices": ["a"] * 11}).status_code == 422
+    made = site.post(f"{URL}/new/options").json()["authenticatorSelection"]
+    assert (made["residentKey"], made["userVerification"]) == ("discouraged", "required")

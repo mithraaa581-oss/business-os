@@ -89,8 +89,8 @@ export const api = {
   addPasskey: (body: { credential: RegistrationResponseJSON; device: string }) =>
     request<Passkey>('/auth/passkeys/new', { method: 'POST', body }),
   removePasskey: (id: number) => request<void>(`/auth/passkeys/${id}`, { method: 'DELETE' }),
-  passkeySignInOptions: () =>
-    request<PublicKeyCredentialRequestOptionsJSON>('/auth/passkeys/sign-in/options', { method: 'POST' }),
+  passkeySignInOptions: (devices: string[]) =>
+    request<PublicKeyCredentialRequestOptionsJSON>('/auth/passkeys/sign-in/options', { method: 'POST', body: { devices } }),
   passkeySignIn: (body: { credential: AuthenticationResponseJSON }) =>
     request<Session>('/auth/passkeys/sign-in', { method: 'POST', body }),
   logout: () => request<void>('/auth/logout', { method: 'POST' }),
@@ -122,7 +122,7 @@ export const api = {
   task: (id: number) => request<TaskDetail>(`/tasks/${id}`),
   aiStatus: () => request<AiStatus>('/assistant/status'),
   problemEmail: () => request<ProblemEmail | null>('/assistant/email'),
-  checkEmail: () => request<void>('/assistant/email/check', { method: 'POST' }).then(() => null),
+  checkEmail: () => request<{ refused: boolean }>('/assistant/email/check', { method: 'POST' }),
   questions: () => request<AssistantRequestSummary[]>('/assistant/requests'),
   question: (id: number) => request<AssistantRequest>(`/assistant/requests/${id}`),
   clearQuestions: () => request<void>('/assistant/requests', { method: 'DELETE' }),

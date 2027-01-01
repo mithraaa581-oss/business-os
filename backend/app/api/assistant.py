@@ -42,6 +42,10 @@ class PhotoIn(BaseModel):
     data: Annotated[Base64Bytes, Field(max_length=4_000_000)]
 
 
+class MailCheck(BaseModel):
+    refused: bool  # the mailbox turned down the password, so no email can be read
+
+
 class PhotoText(BaseModel):
     text: str
 
@@ -113,14 +117,15 @@ def get_email(db: Db, user: Asker) -> inbox_service.Address | None:
     return inbox_service.address_for(db, user)
 
 
-@router.post("/email/check", status_code=204)
+@router.post("/email/check")
 def check_email(
     db: Db, user: Asker, open_session: Annotated[SessionOpener, Depends(session_opener)],
-) -> None:
+) -> MailCheck:
     """Looks for new emailed problems and answers them, on a host that can't do so by itself."""
     if get_settings().vercel and inbox_service.address_for(db, user):
         db.commit()  # so this doesn't hold a transaction while the agents work
         inbox_service.look_now(open_session)
+    return MailCheck(refused=inbox_service.is_refused(get_settings()))
 
 
 @router.post("/photo")

@@ -14,7 +14,7 @@ const STATUS = {
 export function EmailProblem({ problem }: { problem: string }) {
   const email = useQuery({ queryKey: ['problem-email'], queryFn: api.problemEmail, refetchInterval: 3_000 })
   // Some hosts do nothing between visits, so an open page asks them to look for new emails.
-  useQuery({
+  const check = useQuery({
     queryKey: ['problem-email-check'], queryFn: api.checkEmail, enabled: !!email.data, refetchInterval: 20_000, retry: false,
   })
   if (!email.data) return null
@@ -37,6 +37,15 @@ export function EmailProblem({ problem }: { problem: string }) {
           {sender ? <span className="font-medium text-foreground">{sender}</span> : 'your own email'}. The agents
           start by themselves and reply with the evidence.
         </p>
+        {check.data?.refused && (
+          <p role="alert" className="mt-2 rounded-md border border-critical/40 bg-critical/5 px-3 py-2 text-sm">
+            Emails can't be read right now: the mailbox refused this site's password. Use the box above instead.
+            If you run this site, correct INBOX_PASSWORD and deploy again.
+          </p>
+        )}
+        {sender && (
+          <p className="mt-2 text-sm text-muted-foreground">Emails from any other address are not read.</p>
+        )}
         {!sender && (
           <p className="mt-2 text-sm break-words text-muted-foreground">
             Keep this subject, so the agents know it's about this demo shop:{' '}

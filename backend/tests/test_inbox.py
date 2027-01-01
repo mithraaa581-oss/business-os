@@ -284,11 +284,19 @@ def test_an_open_page_has_emails_answered_where_nothing_else_runs(ai, sign_in, c
     monkeypatch.setattr(inbox_service, "_looked", -inbox_service.CHECK_EVERY)
     monkeypatch.setattr(inbox_service, "address_for", lambda *_: object())
     server.mail.append(raw())
-    assert client.post("/api/assistant/email/check").status_code == 204
+    assert client.post("/api/assistant/email/check").json() == {"refused": False}
     assert server.sign_ins == 0  # elsewhere the server looks by itself
     monkeypatch.setattr(get_settings(), "vercel", True)
     ai.text("Finding: Beans are low.")
-    assert client.post("/api/assistant/email/check").status_code == 204
+    assert client.post("/api/assistant/email/check").json() == {"refused": False}
     assert len(replies) == 1 and server.sign_ins == 1
     client.post("/api/assistant/email/check")
     assert server.sign_ins == 1  # not again so soon
+
+
+def test_the_page_is_told_when_the_mail_password_is_wrong(db, server):
+    server.refuse = True
+    settings = inbox_service.Settings()
+    assert inbox_service.claim_new(db) == [] and inbox_service.is_refused(settings)
+    server.values["inbox_password"] = "corrected"
+    assert not inbox_service.is_refused(inbox_service.Settings())
