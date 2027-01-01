@@ -3,6 +3,7 @@ from pydantic import SecretStr
 
 from app import background, scheduler
 from app.core.config import BACKEND_DIR, Settings, get_settings
+from app.main import settings as app_settings
 
 
 def on_vercel(monkeypatch, **more):
@@ -46,3 +47,14 @@ def test_vercel_installs_the_same_packages():
     """Vercel reads the list at the top of the repository, and can't follow a link to the other one."""
     ours = BACKEND_DIR / "requirements.txt"
     assert (BACKEND_DIR.parent / "requirements.txt").read_text().split() == ours.read_text().split()
+
+
+def test_every_vercel_address_of_the_site_works_but_no_other_site(client, monkeypatch):
+    def status(origin):
+        return client.post("/api/auth/login", json={"email": "x@example.com", "password": "wrong"},
+                           headers={"Host": "shop-team.vercel.app", "Origin": origin}).status_code
+
+    assert status("https://shop-team.vercel.app") == 403  # elsewhere, only the listed addresses
+    monkeypatch.setattr(app_settings, "vercel", True)
+    assert status("https://shop-team.vercel.app") == 401
+    assert status("https://evil.test") == status("http://shop-team.vercel.app") == status("null") == 403

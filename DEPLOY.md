@@ -45,7 +45,7 @@ Vercel runs the website and the backend, and Neon keeps the records. `vercel.jso
    | `CRON_SECRET` | A long random password you make up, for step 4 |
 
    People stay signed in for 30 days there. To change that, add `SESSION_HOURS`.
-   `ENVIRONMENT` and `ALLOWED_ORIGINS` aren't needed there, unless you add your own domain: then set `ALLOWED_ORIGINS` to it.
+   `ENVIRONMENT` and `ALLOWED_ORIGINS` aren't needed there, even with your own domain.
 3. Redeploy, then open the address under **Domains** in a private window. If Vercel asks for a login, turn off
    **Settings**, **Deployment Protection**, **Vercel Authentication**.
 4. For schedules, Autopilot and emailed problems: on GitHub, open the repository's **Settings**, **Secrets and variables**,

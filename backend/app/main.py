@@ -43,7 +43,10 @@ async def guard_and_log(request: Request, call_next):
     """Refuse state changes sent from other sites, and log every request."""
     origin = request.headers.get("origin")
     if request.method not in ("GET", "HEAD", "OPTIONS") and origin:
-        if origin.rstrip("/") not in settings.origins:
+        # Vercel gives one site several addresses. The one being visited is its own, and a page elsewhere
+        # can't change what the browser says here.
+        own = settings.vercel and origin == f"https://{request.headers.get('host')}"
+        if not own and origin.rstrip("/") not in settings.origins:
             return error_response(403, "origin_not_allowed", "This origin isn't allowed.")
     started = time.perf_counter()
     response = await call_next(request)
