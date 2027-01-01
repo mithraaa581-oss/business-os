@@ -4,13 +4,14 @@ from datetime import datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, BackgroundTasks, Depends
-from pydantic import Base64Bytes, BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import Base64Bytes, BaseModel, ConfigDict, EmailStr, Field, StringConstraints
 from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.background import start as start_work
 from app.agents.registry import REGISTRY
 from app.api.agents import TaskDetail, detail, may_see
+from app.api.authentication import HomeToken, own_business
 from app.api.deps import Db, can, require
 from app.core.config import get_settings
 from app.core.errors import AppError
@@ -19,7 +20,7 @@ from app.core.security import LoginThrottle
 from app.database.connection import get_engine
 from app.database.models import AgentTask, Approval, AssistantRequest, User
 from app.orchestrator import coordinator, document, photo, solver
-from app.services import ai_service, inbox_service
+from app.services import ai_service, approval_service, inbox_service
 from app.services.impact_service import Worth, at_stake
 
 router = APIRouter(prefix="/api/assistant", tags=["Assistant"])
@@ -40,6 +41,10 @@ class Question(BaseModel):
 class PhotoIn(BaseModel):
     kind: Literal["image/jpeg", "image/png"]
     data: Annotated[Base64Bytes, Field(max_length=4_000_000)]
+
+
+class WriteFrom(BaseModel):
+    address: EmailStr
 
 
 class MailCheck(BaseModel):
@@ -79,6 +84,8 @@ class Action(BaseModel):
     reason: str
     already_there: bool  # it was on the Approvals page before BIZIQ looked
     status: str  # as it is now
+    body: str | None = None  # the message itself, for people who may decide
+    can_decide: bool = False
 
 
 class RequestDetail(RequestSummary):
@@ -89,6 +96,7 @@ class RequestDetail(RequestSummary):
     actions: list[Action] = []
     worth: list[Worth] = []
     tasks: list[TaskDetail] = []
+    reply: str | None = None  # for an emailed problem: working, waiting, sent or failed
     earlier: list[RequestSummary] = []  # the questions it follows up, oldest first
 
 
@@ -102,10 +110,15 @@ def describe(db: Session, user: User, request: AssistantRequest) -> RequestDetai
     approvals = db.scalars(select(Approval).where(
         Approval.organisation_id == user.organisation_id,
         Approval.id.in_([action["approval_id"] for action in request.actions]))).all()
-    statuses = {approval.id: approval.status for approval in approvals}
+    shown = {}
+    for approval in approvals:
+        mine = approval_service.may_decide(user, approval)
+        shown[approval.id] = {"status": approval.status, "can_decide": mine,
+                              "body": approval.payload.get("body") if mine else None}
     found.worth = at_stake(db, user.organisation, approvals, can(user, FINANCE_VIEW))
-    found.actions = [Action(**action, status=statuses[action["approval_id"]])
-                     for action in request.actions if action["approval_id"] in statuses]
+    found.actions = [Action(**action, **shown[action["approval_id"]])
+                     for action in request.actions if action["approval_id"] in shown]
+    found.reply = inbox_service.reply_state(db, request) if request.solve else None
     found.earlier = [RequestSummary.model_validate(r) for r in coordinator.earlier(db, request)]
     return found
 
@@ -118,6 +131,14 @@ def get_status(user: Asker) -> ai_service.AiStatus:
 @router.get("/email")
 def get_email(db: Db, user: Asker) -> inbox_service.Address | None:
     """Where you can email a problem, or nothing if that isn't set up for you."""
+    return inbox_service.address_for(db, user)
+
+
+@router.put("/email")
+def write_from(body: WriteFrom, db: Db, user: Asker, home_token: HomeToken = None) -> inbox_service.Address | None:
+    """Says which address this person will email from, so a plain email opens their page."""
+    inbox_service.write_from(db, user, body.address, own_business(db, home_token))
+    db.commit()
     return inbox_service.address_for(db, user)
 
 
@@ -231,3 +252,15 @@ def get_request(request_id: int, db: Db, user: Asker) -> RequestDetail:
     if not request:
         raise AppError(404, "not_found", "That question doesn't exist or isn't yours to see.")
     return describe(db, user, request)
+
+
+@router.post("/requests/{request_id}/reply")
+def send_reply(
+    request_id: int, db: Db, user: Asker, open_session: Annotated[SessionOpener, Depends(session_opener)],
+) -> RequestDetail:
+    """Sends the reply to an emailed problem without waiting for the decisions."""
+    get_request(request_id, db, user)  # only your own
+    db.commit()
+    inbox_service.finish(open_session, request_id, now=True)
+    db.expire_all()
+    return get_request(request_id, db, user)

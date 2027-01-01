@@ -234,9 +234,12 @@ latest emailed problem while the agents work on it. `services/inbox_service.py` 
 To set it up, fill in the `INBOX_` settings in `backend/.env`, then run `.venv\Scripts\python scripts\check_inbox.py`
 in `backend`. With `INBOX_BUSINESS=demo` the agents use the newest demo business (development only), so open the demo first.
 
-- For a demo, anyone can write from their own address. The subject carries a code that ties the email to that demo.
+- Anyone can say on the Overview which address they will write from, for a day. A plain email from it, with any subject,
+  then opens that page's agents. An address that has its own account can only be named by its owner.
 - Otherwise only `INBOX_FROM` is listened to and, with `INBOX_ACCOUNTS=yes`, anyone with an account, about their own business.
 - The mail server has to confirm the sender (DMARC). Replies go only to that person.
+- If agents prepared something, the reply waits until it is approved or rejected, on the page that shows the agents or on
+  Approvals, and says what was decided. After 10 minutes, or with **Send the reply now**, it goes out without that.
 - Anything for a customer or supplier still waits on the Approvals page.
 - Replies, automatic messages and attachments aren't read. At most 30 problems per business in 24 hours, 100 in all.
 - Where the host blocks sending email, replies go through `scripts/mail_relay.gs`. See DEPLOY.md.

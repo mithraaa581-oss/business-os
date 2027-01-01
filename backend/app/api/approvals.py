@@ -2,17 +2,19 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from fastapi import APIRouter
+from fastapi import APIRouter, BackgroundTasks, Depends
 from pydantic import BaseModel, EmailStr, StringConstraints
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.agents import may_see, visible_tasks
+from app.api.assistant import SessionOpener, session_opener
 from app.api.deps import Db, can, require
+from app.background import start as start_work
 from app.core.errors import AppError
 from app.core.permissions import AGENTS_RUN, FINANCE_VIEW, OVERVIEW_VIEW
 from app.database.models import AgentTask, Approval, User
-from app.services import approval_service, email_service
+from app.services import approval_service, email_service, inbox_service
 from app.services.approval_service import KINDS, OPEN
 
 router = APIRouter(prefix="/api/approvals", tags=["Approvals"])
@@ -124,10 +126,17 @@ def submit(
 
 
 @router.post("/{approval_id}/decision")
-def decide(approval_id: int, body: Decision, db: Db, user: Viewer) -> ApprovalOut:
+def decide(
+    approval_id: int, body: Decision, db: Db, user: Viewer, background: BackgroundTasks,
+    open_session: Annotated[SessionOpener, Depends(session_opener)],
+) -> ApprovalOut:
     approval = approval_service.decide(db, user, approval_id, body.approve, body.note, body.body)
     db.commit()
-    return describe(db, user, [approval])[0]
+    found, emailed = describe(db, user, [approval])[0], inbox_service.about(db, approval)
+    db.commit()
+    for request_id in emailed:  # an emailed problem is answered after its last decision
+        start_work(background, inbox_service.finish, open_session, request_id)
+    return found
 
 
 @router.post("/{approval_id}/sent")

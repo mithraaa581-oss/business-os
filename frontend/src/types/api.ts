@@ -228,7 +228,13 @@ export interface SolveAction {
   reason: string
   already_there: boolean
   status: 'pending' | 'approved' | 'done' | 'rejected'
+  /** The message itself, for people who may decide. */
+  body: string | null
+  can_decide: boolean
 }
+
+/** Where the reply to an emailed problem is. Waiting means it waits for a decision. */
+export type ReplyState = 'working' | 'waiting' | 'sent' | 'failed'
 
 export interface AssistantRequest extends AssistantRequestSummary {
   answer: string | null
@@ -239,6 +245,8 @@ export interface AssistantRequest extends AssistantRequestSummary {
   /** What those items are about, from today's records. */
   worth: { label: string; value: string; format: 'money' | 'number' }[]
   tasks: TaskDetail[]
+  /** Null when the problem wasn't emailed. */
+  reply: ReplyState | null
   /** The questions it follows up, oldest first. */
   earlier: AssistantRequestSummary[]
 }
@@ -543,10 +551,10 @@ export interface Collaboration extends CollaborationSummary {
 
 export interface ProblemEmail {
   to: string
-  /** The address it has to come from. Null for a demo, where any address will do. */
+  /** The address it has to come from. Null until a demo visitor says which is theirs. */
   sender: string | null
   subject: string
-  latest: { id: number; question: string; status: 'running' | 'completed' | 'failed'; created_at: string } | null
+  latest: { id: number; question: string; status: 'running' | 'completed' | 'failed'; created_at: string; reply: ReplyState | null } | null
 }
 
 export interface StoredFile {

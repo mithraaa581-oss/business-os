@@ -127,9 +127,12 @@ export const api = {
   task: (id: number) => request<TaskDetail>(`/tasks/${id}`),
   aiStatus: () => request<AiStatus>('/assistant/status'),
   problemEmail: () => request<ProblemEmail | null>('/assistant/email'),
+  writeFrom: (address: string) =>
+    request<ProblemEmail | null>('/assistant/email', { method: 'PUT', body: { address } }),
   checkEmail: () => request<{ refused: boolean }>('/assistant/email/check', { method: 'POST' }),
   questions: () => request<AssistantRequestSummary[]>('/assistant/requests'),
   question: (id: number) => request<AssistantRequest>(`/assistant/requests/${id}`),
+  sendReply: (id: number) => request<AssistantRequest>(`/assistant/requests/${id}/reply`, { method: 'POST' }),
   clearQuestions: () => request<void>('/assistant/requests', { method: 'DELETE' }),
   ask: (body: { question: string; follows_id?: number; solve?: boolean }) =>
     request<AssistantRequest>('/assistant/requests', { method: 'POST', body }),

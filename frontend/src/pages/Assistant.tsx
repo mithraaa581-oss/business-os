@@ -5,7 +5,7 @@ import { Link, useSearchParams } from 'react-router'
 import { TaskResult } from '@/components/agents/TaskResult'
 import { BiziqIcon } from '@/components/biziq/BiziqIcon'
 import { DISCLOSURE } from '@/components/biziq/disclosure'
-import { AgentPlan, PreparedForYou } from '@/components/biziq/Solution'
+import { AgentPlan, PreparedForYou, ReplyStatus } from '@/components/biziq/Solution'
 import { AgentIcon } from '@/components/shared/AgentIcon'
 import { ErrorPanel } from '@/components/shared/ErrorPanel'
 import { Panel } from '@/components/shared/Panel'
@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button'
 import { TextAreaField } from '@/components/ui/field'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAskBiziq } from '@/hooks/useAskBiziq'
+import { useEmailWatch } from '@/hooks/useEmailWatch'
 import { useSession } from '@/hooks/useSession'
 import { api } from '@/services/api'
 import type { AiStatus, AssistantRequest } from '@/types/api'
@@ -139,16 +140,22 @@ function Answer({ text }: { text: string }) {
 
 /** Where BIZIQ is: the question is in, agents are working, or the answer is ready. */
 function Stages({ request }: { request: AssistantRequest }) {
-  const at = request.status === 'running' ? 1 : request.status === 'completed' ? 3 : 1
+  const { reply } = request
+  const stages = reply ? ['Email arrived', 'Agents at work', 'Your approval', 'Reply sent']
+    : request.solve ? ['Problem', 'Agents at work', 'Ready for you'] : ['Ask', 'Investigate', 'Recommend']
+  const at = request.status === 'running' ? 1
+    : reply ? { working: 2, waiting: 2, sent: 4, failed: 3 }[reply]
+      : request.status === 'completed' ? 3 : 1
+  const active = request.status === 'running' || reply === 'waiting'
   return (
     <ol className="mb-4 flex flex-wrap gap-2 text-sm">
-      {(request.solve ? ['Problem', 'Agents at work', 'Ready for you'] : ['Ask', 'Investigate', 'Recommend']).map((stage, i) => (
+      {stages.map((stage, i) => (
         <li
           key={stage}
           aria-current={i === at ? 'step' : undefined}
           className={
             i < at ? 'rounded-full bg-primary-soft px-3 py-1 font-medium text-primary-strong'
-              : i === at && request.status === 'running' ? 'rounded-full bg-primary px-3 py-1 font-medium text-white'
+              : i === at && active ? 'rounded-full bg-primary px-3 py-1 font-medium text-white'
                 : 'rounded-full bg-muted px-3 py-1 text-muted-foreground'
           }
         >
@@ -254,6 +261,7 @@ function Conversation({ request }: { request: AssistantRequest }) {
         {request.solve && <AgentPlan request={request} />}
         {request.answer && <Answer text={request.answer} />}
         {request.solve && <PreparedForYou request={request} />}
+        {request.reply && <ReplyStatus request={request} />}
         {request.error && <p className="mt-3 text-critical">{request.error}</p>}
         {request.status === 'failed' && <AskAgain request={request} />}
         {request.answer && (
@@ -350,8 +358,10 @@ export function Assistant() {
     queryKey: ['question', id],
     queryFn: () => api.question(id!),
     enabled: id !== null,
-    refetchInterval: (query) => (query.state.data?.status === 'running' ? 1500 : false),
+    refetchInterval: ({ state: { data } }) =>
+      data?.status === 'running' ? 1500 : data?.reply === 'waiting' || data?.reply === 'working' ? 3000 : false,
   })
+  useEmailWatch() // so the next email opens here too
   const client = useQueryClient()
   const sent = current.data?.actions.length ?? 0
   useEffect(() => {

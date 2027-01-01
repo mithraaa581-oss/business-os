@@ -3,7 +3,10 @@ answer goes back with its evidence.
 
 INBOX_FROM is listened to and, if INBOX_ACCOUNTS is yes, people with an account, each about their own
 business. Anyone can write about a demo, with the code its page shows, because its records are made up.
-The mail server has to confirm who sent it. Replies go to that person and nowhere else. What agents prepare still waits on the Approvals page.
+Anyone may also say on their page which address they will write from, for a day. Nobody can name an
+address that belongs to someone else's account.
+The mail server has to confirm who sent it. Replies go to that person and nowhere else.
+If agents prepared something, the reply waits up to HOLD_FOR for a person's decision, and reports it.
 """
 
 import hashlib
@@ -20,17 +23,17 @@ from contextlib import AbstractContextManager
 from datetime import UTC, datetime, timedelta
 from email import message_from_bytes, policy
 from email.message import EmailMessage
-from email.utils import formataddr, make_msgid, parseaddr
+from email.utils import formataddr, make_msgid, parseaddr, parsedate_to_datetime
 
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import func, select, text as sql
+from sqlalchemy import delete, func, select, text as sql
 from sqlalchemy.orm import Session
 
 from app.agents.registry import REGISTRY
 from app.core.config import Settings
 from app.core.errors import AppError
 from app.core.permissions import AGENTS_RUN
-from app.database.models import AssistantRequest, AuditLog, Organisation, User
+from app.database.models import Approval, AssistantRequest, AuditLog, EmailSender, Organisation, User
 from app.orchestrator import coordinator, solver
 from app.services import ai_service, audit_service, email_service
 from app.services.dashboard_service import has_records
@@ -38,6 +41,8 @@ from app.services.dashboard_service import has_records
 log = logging.getLogger("business_os.inbox")
 
 RECEIVED, REPLIED = "inbox.received", "inbox.replied"
+HELD, UNSENT = "inbox.waiting", "inbox.unsent"
+HOLD_FOR = timedelta(minutes=10)  # how long a reply waits for a decision on what the agents prepared
 TIMEOUT_SECONDS = 20
 MAX_BYTES = 200_000  # of each message. The words come first, so large attachments are never downloaded
 MAX_WORDS_LENGTH = 2000  # characters, as on the page
@@ -45,6 +50,7 @@ DAILY_LIMIT = 30  # problems in 24 hours for one business, so a mail loop can't 
 TOTAL_LIMIT = 100  # for all of them together
 WAIT_AFTER_REFUSAL = 600  # seconds. Repeated wrong passwords can lock a mailbox
 SUBJECT = "A problem in my business"
+NAMED_FOR = timedelta(days=1)
 DEMO_CODE = re.compile(r"\s*\(demo shop (\d{1,9})-([0-9a-f]{12})\)", re.IGNORECASE)
 RELAY_HOST = "https://script.google.com/"
 LABELS = ("Finding", "Evidence", "Problem", "Action", "Impact")
@@ -70,7 +76,41 @@ def listened_to(db: Session, settings: Settings) -> list[str]:
     if settings.inbox_accounts == "yes":
         found |= set(db.scalars(select(User.email).join(Organisation).where(
             User.is_active, Organisation.is_demo.is_(False))))
+    found |= set(db.scalars(select(EmailSender.address).where(EmailSender.expires_at > datetime.now(UTC))))
     return sorted(found - {plain(settings.inbox_user)})  # or it could answer itself
+
+
+def write_from(db: Session, user: User, address: str, home: User | None = None) -> None:
+    """Remembers where this person will email from. The caller commits."""
+    address, now = plain(address), datetime.now(UTC)
+    if address == plain(Settings().inbox_user):
+        raise AppError(422, "own_mailbox", "That is the address to write to. Enter your own.")
+    owner = db.scalar(select(User).where(User.email == address))
+    if owner and owner.id not in {user.id, home.id if home else None}:
+        raise AppError(409, "has_account", "That address has its own account here. Sign in to it to email from it.")
+    db.execute(sql("SELECT pg_advisory_xact_lock(:key)"), {"key": LOCK})
+    db.execute(delete(EmailSender).where(EmailSender.user_id == user.id, EmailSender.address != address))
+    named = db.get(EmailSender, address, populate_existing=True)
+    if named and named.user_id == user.id and named.expires_at > now:
+        named.expires_at = now + NAMED_FOR
+        return
+    if named:
+        db.delete(named)
+        db.flush()
+    db.add(EmailSender(address=address, user_id=user.id, created_at=now, expires_at=now + NAMED_FOR))
+
+
+def named_sender(db: Session, address: str) -> EmailSender | None:
+    return db.scalar(select(EmailSender).where(
+        EmailSender.address == address, EmailSender.expires_at > datetime.now(UTC)))
+
+
+def is_older(message: EmailMessage, named: EmailSender) -> bool:
+    """Whether it was written before the address was named: then it wasn't about this page."""
+    try:
+        return parsedate_to_datetime(str(message["Date"])) < named.created_at - timedelta(minutes=5)
+    except (TypeError, ValueError):
+        return False
 
 
 def demo_code(settings: Settings, user: User) -> str:
@@ -130,7 +170,11 @@ def words(message: EmailMessage) -> str:
 
 
 def asker(db: Session, settings: Settings, sender: str) -> User | None:
-    """Whose business the agents look at: the sender's own, or for the owner the newest demo if set so."""
+    """Whose business the agents look at: the one whose page named this sender, or the sender's own, or
+    for the owner the newest demo if set so."""
+    if named := named_sender(db, sender):
+        user = named.user
+        return user if user.is_active and AGENTS_RUN in {p.key for p in user.role.permissions} else None
     people = select(User).join(Organisation).where(User.is_active)
     user = db.scalar(people.where(User.email == sender, Organisation.is_demo.is_(False)))
     if (sender == plain(settings.inbox_from) and settings.inbox_business == "demo"
@@ -148,11 +192,12 @@ class Emailed(BaseModel):
     question: str
     status: str
     created_at: datetime
+    reply: str | None = None  # as in reply_state
 
 
 class Address(BaseModel):
     to: str
-    sender: str | None  # the address it has to come from, if that matters
+    sender: str | None  # the address it has to come from. Empty until a demo visitor names theirs
     subject: str
     latest: Emailed | None = None  # so the page can show the agents at work on it
 
@@ -164,7 +209,11 @@ def latest(db: Session, user: User) -> Emailed | None:
     request = db.scalar(select(AssistantRequest).where(
         AssistantRequest.organisation_id == user.organisation_id, AssistantRequest.id == request_id,
         AssistantRequest.user_id == user.id)) if request_id else None
-    return Emailed.model_validate(request) if request else None
+    if not request:
+        return None
+    found = Emailed.model_validate(request)
+    found.reply = reply_state(db, request)
+    return found
 
 
 def address_for(db: Session, user: User) -> Address | None:
@@ -172,9 +221,10 @@ def address_for(db: Session, user: User) -> Address | None:
     settings = Settings()
     if not ready(settings):
         return None
-    if user.organisation.is_demo:
-        return Address(to=plain(settings.inbox_user), sender=None, latest=latest(db, user),
-                       subject=f"{SUBJECT} {demo_code(settings, user)}")
+    named = db.scalar(select(EmailSender.address).where(
+        EmailSender.user_id == user.id, EmailSender.expires_at > datetime.now(UTC)))
+    if user.organisation.is_demo or named:
+        return Address(to=plain(settings.inbox_user), sender=named, latest=latest(db, user), subject=SUBJECT)
     sender = user.email
     if sender not in listened_to(db, settings):
         return None
@@ -252,6 +302,8 @@ def _collect_from(box: imaplib.IMAP4_SSL, db: Session, settings: Settings, sende
         if about_demo and not demo_asker(db, settings, subject):
             _not_ours.add(uid)  # stays unread, for the copy of the site it belongs to
             continue
+        if sender and (named := named_sender(db, sender)) and is_older(message, named):
+            continue
         if not is_genuine(message, settings, writer):
             log.warning("ignored an email whose sender couldn't be confirmed")
         elif is_new_problem(message):
@@ -266,11 +318,13 @@ def _collect_from(box: imaplib.IMAP4_SSL, db: Session, settings: Settings, sende
 
 
 def claim_new(db: Session) -> list[int]:
-    """Problems that have arrived since the last look."""
-    global _refused
+    """Problems that have arrived since the last look, and those whose reply has waited long enough."""
     settings = Settings()  # read afresh, so a change to backend/.env works without a restart
-    if not ready(settings):
-        return []
+    return [*_new_mail(db, settings), *overdue(db)] if ready(settings) else []
+
+
+def _new_mail(db: Session, settings: Settings) -> list[int]:
+    global _refused
     login = (settings.inbox_user, settings.inbox_secret)
     if _refused and _refused[0] == login and time.monotonic() - _refused[1] < WAIT_AFTER_REFUSAL:
         return []
@@ -317,10 +371,16 @@ def sections(db: Session, request: AssistantRequest, attachments: bool) -> list[
                for task in coordinator.tasks_of(db, request) if task.result and not task.parent_id]
     if checked:
         found.append(("What the agents checked in your records", list(dict.fromkeys(checked))))
-    if request.actions:
-        found.append(("Waiting for your approval", [
-            f"- {action['title']}. {action['reason']}" for action in request.actions]
-            + ["Nothing goes to a customer or supplier until you approve it."]))
+    decisions = _decisions(db, request)
+    waiting = [a for a in request.actions if decisions.get(a["approval_id"]) == "pending"]
+    words_for = {"approved": "Approved, ready for you to send", "done": "Approved and done", "rejected": "Rejected"}
+    decided = [f"- {words_for[status]}: {a['title']}" for a in request.actions
+               if (status := decisions.get(a["approval_id"])) in words_for]
+    if decided:
+        found.append(("What you decided", decided))
+    if waiting:
+        found.append(("Waiting for your approval", [f"- {a['title']}. {a['reason']}" for a in waiting]
+                      + ["Nothing goes to a customer or supplier until you approve it."]))
     if attachments:
         found.append(("Your attachment", ["Attachments aren't read. Use Add a photo on the Overview page."]))
     return [(title, lines) for title, lines in found if lines]
@@ -394,26 +454,88 @@ def handle(open_session: Callable[[], AbstractContextManager[Session]], request_
     """Has the agents work on one emailed problem, then answers the email."""
     with open_session() as db:
         request = db.get(AssistantRequest, request_id)
+        fresh = request.status == "running"  # otherwise the agents are done, and only the reply is left
         connection = ai_service.status_for(db.get(User, request.user_id).organisation)
-        if not connection.can_solve:
+        if fresh and not connection.can_solve:
             request.status, request.error = "failed", connection.message[:300]
             request.finished_at = datetime.now(UTC)
             db.commit()
-    if connection.can_solve:
+    if fresh and connection.can_solve:
         coordinator.handle(open_session, request_id, solver.answer)
+    finish(open_session, request_id, now=not fresh)
+
+
+def finish(open_session: Callable[[], AbstractContextManager[Session]], request_id: int, now: bool = False) -> None:
+    """Answers the email once, when everything the agents prepared is decided, or now if asked to."""
     with open_session() as db:
+        # Locked, so two decisions at the same moment can't send two replies.
+        request = db.scalar(select(AssistantRequest).where(AssistantRequest.id == request_id).with_for_update())
+        events = _events(db, request) if request else {}
+        if RECEIVED not in events or events.keys() & {REPLIED, UNSENT} or request.status == "running":
+            db.rollback()
+            return
+        received, user = events[RECEIVED], db.get(User, request.user_id)
+        about = {"request_id": request_id}
+        if not now and "pending" in _decisions(db, request).values():
+            if HELD not in events:
+                audit_service.record(db, request.organisation_id, HELD,
+                                     f"The reply to {user.full_name} waits for a decision", details=about)
+            db.commit()
+            return
         settings = Settings()
-        request = db.get(AssistantRequest, request_id)
-        received = db.scalar(select(AuditLog.details).where(
-            AuditLog.organisation_id == request.organisation_id, AuditLog.action == RECEIVED,
-            AuditLog.details["request_id"].as_integer() == request_id))
-        user = db.get(User, request.user_id)
-        reply(settings, compose(settings, user, sections(db, request, received["attachments"]),
-                                received["subject"], received["message_id"], received["sender"]))
+        try:
+            reply(settings, compose(settings, user, sections(db, request, received["attachments"]),
+                                    received["subject"], received["message_id"], received["sender"]))
+        except Exception:  # not tried again, because it may have gone out after all
+            audit_service.record(db, request.organisation_id, UNSENT,
+                                 f"The reply to {user.full_name} couldn't be sent", details=about)
+            db.commit()
+            raise
         audit_service.record(
             db, request.organisation_id, REPLIED, f"BIZIQ answered {user.full_name} by email",
-            agent_name="BIZIQ", details={"request_id": request_id})
+            agent_name="BIZIQ", details=about)
         db.commit()
+
+
+def _events(db: Session, request: AssistantRequest) -> dict[str, dict]:
+    """What has happened with the email behind this request. Empty if it wasn't emailed."""
+    return dict(db.execute(select(AuditLog.action, AuditLog.details).where(
+        AuditLog.organisation_id == request.organisation_id,
+        AuditLog.action.in_((RECEIVED, HELD, REPLIED, UNSENT)),
+        AuditLog.details["request_id"].as_integer() == request.id)).all())
+
+
+def _decisions(db: Session, request: AssistantRequest) -> dict[int, str]:
+    return dict(db.execute(select(Approval.id, Approval.status).where(
+        Approval.organisation_id == request.organisation_id,
+        Approval.id.in_([action["approval_id"] for action in request.actions]))).all())
+
+
+def reply_state(db: Session, request: AssistantRequest) -> str | None:
+    """Where the reply is: working, waiting (for a decision), sent or failed. None if it wasn't emailed."""
+    events = _events(db, request)
+    if RECEIVED not in events:
+        return None
+    return next((state for action, state in ((REPLIED, "sent"), (UNSENT, "failed"), (HELD, "waiting"))
+                 if action in events), "working")
+
+
+def about(db: Session, approval: Approval) -> list[int]:
+    """The problems this item was prepared for."""
+    return list(db.scalars(select(AssistantRequest.id).where(
+        AssistantRequest.organisation_id == approval.organisation_id,
+        AssistantRequest.actions.contains([{"approval_id": approval.id}]))))
+
+
+def overdue(db: Session) -> list[int]:
+    """Problems whose reply has waited long enough for a decision. It then says what still waits."""
+    now, request_id = datetime.now(UTC), AuditLog.details["request_id"].as_integer()
+    settled = select(request_id).where(AuditLog.action.in_((REPLIED, UNSENT)),
+                                       AuditLog.created_at > now - timedelta(days=2))
+    return list(db.scalars(select(request_id).where(
+        AuditLog.action == HELD, AuditLog.created_at > now - timedelta(days=1),
+        AuditLog.created_at <= now - HOLD_FOR, request_id.not_in(settled),
+        request_id.in_(select(AssistantRequest.id)))))
 
 
 def is_refused(settings: Settings) -> bool:

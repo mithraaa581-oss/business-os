@@ -213,6 +213,19 @@ class PasskeyChallenge(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
 
 
+class EmailSender(Base):
+    """The address someone says they will email a problem from, so a plain email finds their page."""
+
+    __tablename__ = "email_senders"
+
+    address: Mapped[str] = mapped_column(String(254), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+    user: Mapped[User] = relationship()
+
+
 class AuditLog(Base):
     """Append-only and chained: triggers reject changes and hash each entry with the one before."""
 

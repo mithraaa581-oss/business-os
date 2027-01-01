@@ -1,7 +1,9 @@
-import { Check, Circle, Minus } from 'lucide-react'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { Check, Circle, Mail, Minus } from 'lucide-react'
 import { Link } from 'react-router'
 import { AgentIcon } from '@/components/shared/AgentIcon'
-import { buttonVariants } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
+import { api } from '@/services/api'
 import type { AssistantRequest, SolveAction } from '@/types/api'
 import { useSession } from '@/hooks/useSession'
 import { formatMoney, formatNumber, plural } from '@/utils/format'
@@ -49,6 +51,61 @@ const STATUS: Record<SolveAction['status'], string> = {
   approved: 'Approved, ready to send',
   done: 'Done',
   rejected: 'Rejected',
+}
+
+/** Decides one item here, without leaving the agents' work. */
+function Decide({ action }: { action: SolveAction }) {
+  const client = useQueryClient()
+  const decide = useMutation({
+    mutationFn: (approve: boolean) => api.decide(action.approval_id, { approve }),
+    onSettled: () => client.invalidateQueries(),
+  })
+  return (
+    <div className="mt-3">
+      {action.body && (
+        <details className="mb-3 text-sm">
+          <summary className="cursor-pointer font-medium text-primary-strong">Read the message</summary>
+          <p className="mt-2 max-w-prose rounded-md border px-3 py-2 break-words whitespace-pre-wrap">{action.body}</p>
+        </details>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" disabled={decide.isPending} onClick={() => decide.mutate(true)} aria-label={`Approve: ${action.title}`}>
+          {decide.isPending && decide.variables ? 'Approving…' : 'Approve'}
+        </Button>
+        <Button size="sm" variant="outline" disabled={decide.isPending} onClick={() => decide.mutate(false)} aria-label={`Reject: ${action.title}`}>
+          {decide.isPending && !decide.variables ? 'Rejecting…' : 'Reject'}
+        </Button>
+      </div>
+      {decide.error && <p role="alert" className="mt-2 text-sm text-critical">{decide.error.message}</p>}
+    </div>
+  )
+}
+
+/** For an emailed problem: whether the reply has gone, and what it waits for. */
+export function ReplyStatus({ request }: { request: AssistantRequest }) {
+  const client = useQueryClient()
+  const send = useMutation({ mutationFn: () => api.sendReply(request.id), onSettled: () => client.invalidateQueries() })
+  const text = request.status === 'running' ? 'The reply goes to your inbox when the agents finish and you have decided.'
+    : {
+        working: 'Sending the reply to your inbox…',
+        waiting: 'Your reply is ready. It goes to your inbox after you decide on the items above.',
+        sent: 'Reply sent. Check your inbox, and your Spam folder.',
+        failed: "The reply couldn't be sent by email. The full answer is on this page.",
+      }[request.reply!]
+  return (
+    <div role="status" className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border px-4 py-3">
+      <p className="flex min-w-0 flex-1 basis-64 items-center gap-2 font-medium">
+        <Mail aria-hidden className="size-4 shrink-0 text-primary-strong" />
+        {text}
+      </p>
+      {request.reply === 'waiting' && (
+        <Button size="sm" variant="outline" disabled={send.isPending} onClick={() => send.mutate()}>
+          {send.isPending ? 'Sending…' : 'Send the reply now'}
+        </Button>
+      )}
+      {send.error && <p role="alert" className="w-full text-sm text-critical">{send.error.message}</p>}
+    </div>
+  )
 }
 
 /** What BIZIQ put on the Approvals page. Counted from records, not taken from the model's words. */
@@ -105,6 +162,7 @@ export function PreparedForYou({ request }: { request: AssistantRequest }) {
             {action.already_there && (
               <p className="mt-1 text-sm text-muted-foreground">This was already on the Approvals page.</p>
             )}
+            {action.status === 'pending' && action.can_decide && <Decide action={action} />}
           </li>
         ))}
       </ul>

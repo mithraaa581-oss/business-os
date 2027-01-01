@@ -4,6 +4,7 @@ import imaplib
 import io
 import json
 from contextlib import nullcontext
+from datetime import timedelta
 from email import message_from_bytes, policy
 
 import pytest
@@ -86,7 +87,7 @@ def parsed(data):
     return message_from_bytes(data, policy=policy.default)
 
 
-def test_an_emailed_problem_is_worked_on_and_answered(ai, sign_in, db, server, replies):  # noqa: F811
+def test_an_emailed_problem_is_worked_on_and_answered(ai, sign_in, db, server, replies, monkeypatch):  # noqa: F811
     sign_in("owner")
     server.mail.append(raw())
     [request_id] = inbox_service.claim_new(db)
@@ -95,6 +96,10 @@ def test_an_emailed_problem_is_worked_on_and_answered(ai, sign_in, db, server, r
     ai.tools(STOCK)
     ai.tools(send(task))
     ai.text("Finding: Beans are <low>.\nEvidence:\n- 4 kg left\nAction: Approve the order.")
+    inbox_service.handle(lambda: nullcontext(db), request_id)
+    assert not replies and inbox_service.claim_new(db) == []  # the reply waits for the decision
+    monkeypatch.setattr(inbox_service, "HOLD_FOR", timedelta(0))
+    assert inbox_service.claim_new(db) == [request_id]  # but not for ever
     inbox_service.handle(lambda: nullcontext(db), request_id)
     [(message, box)] = replies
     assert (message["To"], message["In-Reply-To"], message["Subject"]) == (OWNER, "<one@gmail.com>", "Re: Coffee")
@@ -219,6 +224,8 @@ def test_anyone_can_email_about_the_demo_they_are_looking_at(
     shown = client.get("/api/assistant/email").json()
     assert shown["to"] == BOX and shown["sender"] is None
     server.mail.append(raw(sender=STRANGER, subject=shown["subject"]))
+    assert inbox_service.claim_new(db) == []  # nobody has said this address is theirs
+    assert client.put("/api/assistant/email", json={"address": "Judge@gmail.com"}).json()["sender"] == STRANGER
     [request_id] = inbox_service.claim_new(db)
     request = db.get(AssistantRequest, request_id)
     assert request.question == f"{inbox_service.SUBJECT}\nWe are running out of coffee."
@@ -231,8 +238,9 @@ def test_anyone_can_email_about_the_demo_they_are_looking_at(
 @pytest.mark.parametrize("change", ["code", "forged", "real", "switched off"])
 def test_a_demo_code_only_opens_its_own_demo(sign_in, db, server, change):  # noqa: F811
     client = sign_in("owner")
-    subject, checked = client.get("/api/assistant/email").json()["subject"], PASSED
+    client.get("/api/assistant/email")
     user = db.scalar(select(User).where(User.role_key == "owner").limit(1))
+    subject, checked = f"Help {inbox_service.demo_code(inbox_service.Settings(), user)}", PASSED
     if change == "code":
         subject = subject[:-2] + ("0" if subject[-2] != "0" else "1") + ")"
     elif change == "forged":
@@ -300,3 +308,63 @@ def test_the_page_is_told_when_the_mail_password_is_wrong(db, server):
     assert inbox_service.claim_new(db) == [] and inbox_service.is_refused(settings)
     server.values["inbox_password"] = "corrected"
     assert not inbox_service.is_refused(inbox_service.Settings())
+
+
+def test_naming_an_address(sign_in, client, db, server):  # noqa: F811
+    sign_in("owner")
+    server.values["environment"] = "production"
+    url, user = "/api/assistant/email", db.scalar(select(User).where(User.role_key == "owner").limit(1))
+    server.mail += [raw(sender=STRANGER, Date="Thu, 01 Jan 2026 10:00:00 +0000"),
+                    raw(sender=STRANGER, checked="mx.google.com; dmarc=fail header.from=gmail.com", X_Other="1")]
+    assert client.put(url, json={"address": STRANGER}).status_code == 200
+    assert inbox_service.claim_new(db) == [] and server.read == {1}  # too old, and not really from them
+    manager = db.scalar(select(User).where(User.role_key == "manager").limit(1))
+    assert client.put(url, json={"address": manager.email}).status_code == 409  # someone else's account
+    assert client.put(url, json={"address": BOX}).status_code == 422
+    assert client.put(url, json={"address": "nonsense"}).status_code == 422
+    inbox_service.write_from(db, manager, STRANGER)  # the newest page to name it gets it
+    db.commit()
+    assert inbox_service.asker(db, inbox_service.Settings(), STRANGER).id == manager.id
+    assert client.get(url).json()["sender"] is None
+    assert client.put(url, json={"address": STRANGER}).json()["sender"] == STRANGER
+    assert inbox_service.asker(db, inbox_service.Settings(), STRANGER).id == user.id
+
+
+@pytest.mark.parametrize("how", ["approve", "reject", "now", "broken"])
+def test_the_reply_goes_out_after_the_decision(ai, sign_in, db, server, replies, monkeypatch, how):  # noqa: F811
+    from app.api.assistant import session_opener
+    from app.main import app
+
+    app.dependency_overrides[session_opener] = lambda: lambda: nullcontext(db)
+    client = sign_in("owner")
+    server.mail.append(raw())
+    [request_id] = inbox_service.claim_new(db)
+    url = f"/api/assistant/requests/{request_id}"
+    assert client.get(url).json()["reply"] == "working"
+    task = first_id(db)
+    ai.tools(STOCK)
+    ai.tools(send(task))
+    ai.text("Finding: Beans are low.")
+    inbox_service.handle(lambda: nullcontext(db), request_id)
+    found = client.get(url).json()
+    [action] = found["actions"]
+    assert found["reply"] == "waiting" and action["can_decide"] and action["body"] and not replies
+    if how == "broken":
+        def fail(*_):
+            raise AppError(502, "email_failed", "no")
+        monkeypatch.setattr(email_service, "transmit", fail)
+        assert client.post(f"{url}/reply").status_code == 502
+        assert client.get(url).json()["reply"] == "failed"
+        monkeypatch.setattr(inbox_service, "HOLD_FOR", timedelta(0))
+        assert inbox_service.claim_new(db) == []  # it may have gone out, so it isn't sent again
+        return
+    if how == "now":
+        assert client.post(f"{url}/reply").json()["reply"] == "sent"
+    else:
+        decision = client.post(f"/api/approvals/{action['approval_id']}/decision", json={"approve": how == "approve"})
+        assert decision.status_code == 200 and client.get(url).json()["reply"] == "sent"
+    client.post(f"{url}/reply")
+    [(message, _)] = replies  # once
+    text = message.get_body("plain").get_content()
+    assert {"approve": "Approved, ready for you to send", "reject": "- Rejected:", "now": "WAITING FOR YOUR"}[how] in text
+    assert ("WAITING FOR YOUR" in text) == (how == "now")
