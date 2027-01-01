@@ -18,7 +18,7 @@ from app.core.permissions import AGENTS_RUN, FINANCE_VIEW
 from app.core.security import LoginThrottle
 from app.database.connection import get_engine
 from app.database.models import AgentTask, Approval, AssistantRequest, User
-from app.orchestrator import coordinator, photo, solver
+from app.orchestrator import coordinator, document, photo, solver
 from app.services import ai_service, inbox_service
 from app.services.impact_service import Worth, at_stake
 
@@ -46,11 +46,15 @@ class MailCheck(BaseModel):
     refused: bool  # the mailbox turned down the password, so no email can be read
 
 
+class DocumentIn(BaseModel):
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=20, max_length=document.MAX_TEXT)]
+
+
 class PhotoText(BaseModel):
     text: str
 
 
-photo_throttle = LoginThrottle(limit=30, window_seconds=3600)  # photos read, not failures
+photo_throttle = LoginThrottle(limit=30, window_seconds=3600)  # photos and PDFs read, not failures
 
 
 class RequestSummary(BaseModel):
@@ -131,13 +135,25 @@ def check_email(
 @router.post("/photo")
 def read_photo(body: PhotoIn, user: Asker) -> PhotoText:
     """What a photo shows, in words the person checks before sending them. Nothing is stored."""
+    allow_reading(user)
+    return PhotoText(text=photo.read(body.data, body.kind))
+
+
+@router.post("/document")
+def read_document(body: DocumentIn, user: Asker) -> PhotoText:
+    """What matters in a PDF, from its text, which the browser took out. Nothing is stored."""
+    allow_reading(user)
+    return PhotoText(text=document.read(body.text))
+
+
+def allow_reading(user: User) -> None:
+    """Photos and documents share one limit, as both use the AI quota."""
     connection = ai_service.status_for(user.organisation)
     if not connection.can_solve:
         raise AppError(503, "ai_unavailable", connection.message)
     if photo_throttle.blocked(str(user.id)):
-        raise AppError(429, "too_many_photos", "That's a lot of photos in one hour. Type the problem, or try later.")
+        raise AppError(429, "too_many_photos", "That's a lot of photos and PDFs in one hour. Type the problem, or try later.")
     photo_throttle.fail(str(user.id))
-    return PhotoText(text=photo.read(body.data, body.kind))
 
 
 @router.post("/requests", status_code=202)

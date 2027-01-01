@@ -30,7 +30,7 @@ steps. A person decides.
 | 11 | Keep it, then add Supplier prices rise 10% | "Now I can compare them before I choose." |
 | 12 | **Analytics**, then **Weekly report** | "And one page to print or save for a meeting." |
 
-Extra, if there is time: from the Overview, **Write it in Gmail** and send a problem. When it arrives, click **Watch them work**, then
+Extra, if there is time: from the Overview, **Write it in Gmail** and send a problem. Keep the Overview open: it shows the agents at work when the email arrives. Then
 show the reply in the inbox. Keep a recording in case the internet is slow. Or, on the Overview, **Add a photo** of a supplier's note. BIZIQ writes what it sees in the box. Check the
 numbers aloud: "The AI can misread, so a person checks first." Or **Workflows**, New workflow, and describe one in a sentence. BIZIQ fills in the steps
 and nothing is saved until you save it. Or run **Risk & Fraud**, Find duplicate bills.

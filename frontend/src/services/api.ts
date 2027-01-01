@@ -130,6 +130,8 @@ export const api = {
     request<AssistantRequest>('/assistant/requests', { method: 'POST', body }),
   readPhoto: (body: { kind: 'image/jpeg'; data: string }) =>
     request<{ text: string }>('/assistant/photo', { method: 'POST', body }),
+  readDocument: (text: string) =>
+    request<{ text: string }>('/assistant/document', { method: 'POST', body: { text } }),
   approvals: () => request<Approval[]>('/approvals'),
   requestApproval: (task_id: number, proposal: number) =>
     request<Approval>('/approvals', { method: 'POST', body: { task_id, proposal } }),

@@ -24,7 +24,7 @@ const PARTS: [title: string, lines: string[]][] = [
   ['The AI model', [
     'When you ask a question or describe a problem, your words and the records needed to answer are sent to the AI provider, which is Google (Gemini) or Anthropic (Claude). The page shows which one before you send.',
     'On a free plan, the provider may review and use what it receives, so leave out personal or confidential details.',
-    'A photo you add is sent to the AI provider to be read. Business OS does not keep it.',
+    'A photo you add, or the words in a PDF you add to a problem, are sent to the AI provider to be read. Business OS does not keep them.',
   ]],
   ['Problems you email', [
     'If you email a problem, Business OS reads that message, saves its text as your problem and replies to the address it came from. Emails pass through Google Gmail.',

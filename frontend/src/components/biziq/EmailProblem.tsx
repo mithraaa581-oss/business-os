@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { ArrowRight, Mail } from 'lucide-react'
-import { Link } from 'react-router'
+import { useEffect, useRef } from 'react'
+import { Link, useNavigate } from 'react-router'
 import { buttonVariants } from '@/components/ui/button'
 import { api } from '@/services/api'
 
@@ -12,11 +13,26 @@ const STATUS = {
 
 /** The address for sending a problem by email. Hidden when that isn't set up for this person. */
 export function EmailProblem({ problem }: { problem: string }) {
-  const email = useQuery({ queryKey: ['problem-email'], queryFn: api.problemEmail, refetchInterval: 3_000 })
+  const navigate = useNavigate()
+  // Also in the background, because the email is usually written in another tab.
+  const email = useQuery({
+    queryKey: ['problem-email'], queryFn: api.problemEmail, staleTime: 0,
+    refetchInterval: 3_000, refetchIntervalInBackground: true,
+  })
   // Some hosts do nothing between visits, so an open page asks them to look for new emails.
   const check = useQuery({
-    queryKey: ['problem-email-check'], queryFn: api.checkEmail, enabled: !!email.data, refetchInterval: 20_000, retry: false,
+    queryKey: ['problem-email-check'], queryFn: api.checkEmail, enabled: !!email.data, refetchInterval: 20_000,
+    refetchIntervalInBackground: true, retry: false,
   })
+  // An email that arrives while this page is open takes the person to the agents at work on it.
+  const loaded = email.isFetchedAfterMount
+  const newest = email.data?.latest?.id ?? 0
+  const before = useRef<number | null>(null)
+  useEffect(() => {
+    if (!loaded) return
+    if (before.current === null) before.current = newest
+    else if (newest > before.current) navigate(`/assistant?question=${newest}`)
+  }, [loaded, newest, navigate])
   if (!email.data) return null
   const { to, sender, subject, latest } = email.data
   const body = problem.trim() || 'Describe your problem here.'
@@ -34,8 +50,8 @@ export function EmailProblem({ problem }: { problem: string }) {
         </h3>
         <p className="mt-1 text-sm break-words text-muted-foreground">
           Send it to <span className="font-medium text-foreground">{to}</span> from{' '}
-          {sender ? <span className="font-medium text-foreground">{sender}</span> : 'your own email'}. The agents
-          start by themselves and reply with the evidence.
+          {sender ? <span className="font-medium text-foreground">{sender}</span> : 'your own email'}. Keep
+          this page open: when your email arrives, it shows you the agents at work. They reply with the evidence.
         </p>
         {check.data?.refused && (
           <p role="alert" className="mt-2 rounded-md border border-critical/40 bg-critical/5 px-3 py-2 text-sm">
