@@ -6,6 +6,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.background import start as start_work
 from app.api.agents import TaskSummary, may_see, summarise, user_names
 from app.api.assistant import SessionOpener, session_opener
 from app.api.deps import Db, can, require
@@ -137,5 +138,5 @@ def run_now(
     run = autopilot.start(db, user)
     db.commit()
     found = describe(db, user)
-    background.add_task(autopilot.handle, open_session, run.id)
+    start_work(background, autopilot.handle, open_session, run.id)
     return found

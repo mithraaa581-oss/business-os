@@ -1,0 +1,19 @@
+# Vercel runs nothing between visits, so this starts due workflows, Autopilot and emailed problems.
+# Off until SITE_URL (a variable) and CRON_SECRET (a secret) are set in this repository. See DEPLOY.md.
+name: Start due work
+on:
+  schedule:
+    - cron: "17 * * * *" # hourly: more often would keep the free database awake, and use up its month
+  workflow_dispatch:
+permissions: {}
+concurrency: start-due-work
+jobs:
+  check:
+    if: vars.SITE_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - env:
+          SITE_URL: ${{ vars.SITE_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: curl -fsS -m 310 -X POST -H "Authorization: Bearer $CRON_SECRET" "$SITE_URL/api/schedule/check"

@@ -1,6 +1,6 @@
 import logging
 import time
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, nullcontext
 
 from fastapi import FastAPI, Request
 from sqlalchemy import text
@@ -8,7 +8,7 @@ from sqlalchemy import text
 from app import scheduler, website
 from app.api import (
     activity, agents, analytics, approvals, assistant, authentication, autopilot, dashboard,
-    collaborations, guide, simulator, workflows,
+    collaborations, files, guide, schedule, simulator, workflows,
 )
 from app.api.deps import Db
 from app.core.config import get_settings
@@ -22,7 +22,8 @@ settings = get_settings()
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    with scheduler.running():
+    # Vercel keeps nothing running between visits. An outside clock calls api/schedule.py instead.
+    with nullcontext() if settings.vercel else scheduler.running():
         yield
 
 
@@ -64,7 +65,7 @@ def health(db: Db) -> dict[str, str]:
 
 for module in (
     authentication, dashboard, analytics, agents, approvals, assistant, workflows, autopilot, guide,
-    activity, collaborations, simulator,
+    activity, collaborations, simulator, files, schedule,
 ):
     app.include_router(module.router)
 

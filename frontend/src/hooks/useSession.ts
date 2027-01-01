@@ -3,6 +3,25 @@ import { ApiError, api } from '@/services/api'
 import type { Session } from '@/types/api'
 
 const SESSION_KEY = ['session']
+const KNOWN = 'business-os-has-account'
+
+/** Whether someone has signed in to their own business in this browser before. */
+export function hasAccountHere() {
+  try {
+    return localStorage.getItem(KNOWN) === 'yes'
+  } catch {
+    return false // storage is blocked
+  }
+}
+
+function rememberAccount(session: Session) {
+  if (session.organisation.is_demo) return
+  try {
+    localStorage.setItem(KNOWN, 'yes')
+  } catch {
+    // Storage is blocked. They start at the welcome page instead.
+  }
+}
 
 /** The signed-in session, or null when signed out. */
 export function useSessionQuery() {
@@ -28,7 +47,10 @@ export function useSignIn<Input>(action: (input: Input) => Promise<Session>) {
   const client = useQueryClient()
   return useMutation({
     mutationFn: action,
-    onSuccess: (session) => client.setQueryData(SESSION_KEY, session),
+    onSuccess: (session) => {
+      rememberAccount(session)
+      client.setQueryData(SESSION_KEY, session)
+    },
   })
 }
 

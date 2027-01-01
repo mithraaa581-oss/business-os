@@ -201,7 +201,7 @@ def register(body: RegisterRequest, response: Response, db: Db) -> SessionOut:
         db.flush()
     except IntegrityError as exc:
         db.rollback()
-        message = "An account with this email already exists."
+        message = "You already have an account with this email. Choose Sign in below."
         raise AppError(409, "email_taken", message, {"email": message}) from exc
     open_session(db, user, response)
     audit_service.record(

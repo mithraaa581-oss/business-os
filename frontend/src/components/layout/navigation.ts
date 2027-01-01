@@ -3,6 +3,7 @@ import {
   ClipboardCheck,
   Compass,
   FileText,
+  FolderOpen,
   GitFork,
   History,
   LayoutDashboard,
@@ -38,6 +39,7 @@ export const SECTIONS: { title: string; pages: Page[] }[] = [
       { label: 'Agent network', icon: Network, to: '/agents' },
       { label: 'Workflows', icon: Workflow, to: '/workflows' },
       { label: 'Approvals', icon: ClipboardCheck, to: '/approvals' },
+      { label: 'Files', icon: FolderOpen, to: '/files', needs: 'records.import' },
     ],
   },
   {

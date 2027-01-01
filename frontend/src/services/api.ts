@@ -11,6 +11,7 @@ import type {
   Collaboration,
   CollaborationSummary,
   Dashboard,
+  FileList,
   GuideProgress,
   HealthPoint,
   Impact,
@@ -20,6 +21,7 @@ import type {
   ProblemEmail,
   Session,
   Simulation,
+  StoredFile,
   TaskDetail,
   TaskPage,
   Workflow,
@@ -40,17 +42,21 @@ export class ApiError extends Error {
 }
 
 async function request<T>(path: string, init?: { method: string; body?: unknown }): Promise<T> {
+  const raw = init?.body instanceof Blob
   let response: Response
   try {
     response = await fetch(`/api${path}`, {
       method: init?.method ?? 'GET',
-      headers: init?.body === undefined ? {} : { 'Content-Type': 'application/json' },
-      body: init?.body === undefined ? undefined : JSON.stringify(init.body),
+      headers: init?.body === undefined ? {} : { 'Content-Type': raw ? 'application/octet-stream' : 'application/json' },
+      body: raw ? (init.body as Blob) : init?.body === undefined ? undefined : JSON.stringify(init.body),
     })
   } catch {
     throw new ApiError(0, "The server can't be reached. Check your connection.")
   }
   if (response.status === 204) return undefined as T
+  if (response.ok && response.headers.get('Content-Type') === 'application/octet-stream') {
+    return (await response.blob()) as T
+  }
   const data = await response.json().catch(() => null)
   if (!response.ok) {
     throw new ApiError(
@@ -126,5 +132,13 @@ export const api = {
   deleteWorkflow: (id: number) => request<void>(`/workflows/${id}`, { method: 'DELETE' }),
   audit: (before: number | null) => request<ActivityPage>(`/activity?limit=30${before ? `&before=${before}` : ''}`),
   auditIntegrity: () => request<{ entries: number; intact: boolean; first_problem: number | null }>('/activity/integrity'),
+  files: () => request<FileList>('/files'),
+  startFile: (body: { name: string; size: number }) =>
+    request<{ id: number; parts: number; part_bytes: number }>('/files', { method: 'POST', body }),
+  sendFilePart: (id: number, part: number, body: Blob) =>
+    request<void>(`/files/${id}/parts/${part}`, { method: 'PUT', body }),
+  finishFile: (id: number) => request<StoredFile>(`/files/${id}/finish`, { method: 'POST' }),
+  filePart: (id: number, part: number) => request<Blob>(`/files/${id}/parts/${part}`),
+  deleteFile: (id: number) => request<void>(`/files/${id}`, { method: 'DELETE' }),
   activity: (limit: number) => request<ActivityPage>(`/activity?brief=true&limit=${limit}`),
 }

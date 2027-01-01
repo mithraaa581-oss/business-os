@@ -29,6 +29,35 @@ On the free plans, when this was written:
 
 Keep both private: anyone with that address can send email as the mailbox. Gmail allows 100 of these a day.
 
+## On Vercel: doesn't sleep
+
+Vercel runs the website and the backend, and Neon keeps the records. `vercel.json` describes both.
+
+1. In the Vercel project, open **Settings**, then **Build and Deployment**. Set **Root Directory** to empty (the top of the
+   repository, not `frontend`).
+2. Under **Settings**, **Environment Variables**, add for Production:
+
+   | Setting | Value |
+   | --- | --- |
+   | `DATABASE_URL` | The Neon connection string, the same one Render uses |
+   | `GEMINI_API_KEY` | The same key as on Render |
+   | `DEMO_AI` | `yes` if demo visitors may use that key |
+   | `CRON_SECRET` | A long random password you make up, for step 4 |
+
+   People stay signed in for 30 days there. To change that, add `SESSION_HOURS`.
+   `ENVIRONMENT` and `ALLOWED_ORIGINS` aren't needed there, unless you add your own domain: then set `ALLOWED_ORIGINS` to it.
+3. Redeploy, then open the address under **Domains** in a private window. If Vercel asks for a login, turn off
+   **Settings**, **Deployment Protection**, **Vercel Authentication**.
+4. For schedules, Autopilot and emailed problems: on GitHub, open the repository's **Settings**, **Secrets and variables**,
+   **Actions**. Add the secret `CRON_SECRET` (same value) and the variable `SITE_URL` (the address, no slash at the end).
+   GitHub then starts due work about once an hour. More often would keep the free database awake and use up its month.
+
+Good to know:
+- New database tables are added by `python -m alembic upgrade head`. Render does this on every upload. Without Render, run
+  it yourself, with `DATABASE_URL` set to Neon, before uploading a version with a new file in `backend/migrations/versions`.
+- BIZIQ finishes its work before the page answers, so its steps don't appear one by one. Work over 5 minutes is stopped.
+- Limits on failed sign-ins are counted separately in each copy of the program Vercel starts, so they are looser.
+
 ## Any other server
 
 This way hasn't been tried, so test each step.
@@ -94,6 +123,6 @@ This way hasn't been tried, so test each step.
 
 ## Before real customers use it
 
-Not built: password reset by email, email confirmation, two-step sign-in, and uploading files.
+Not built: password reset by email, email confirmation, two-step sign-in, and inviting colleagues.
 Get advice on privacy law for the countries you serve, especially about staff records and sending records
 to an AI provider.

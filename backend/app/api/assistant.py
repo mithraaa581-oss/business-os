@@ -8,6 +8,7 @@ from pydantic import Base64Bytes, BaseModel, ConfigDict, Field, StringConstraint
 from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.background import start as start_work
 from app.agents.registry import REGISTRY
 from app.api.agents import TaskDetail, detail, may_see
 from app.api.deps import Db, can, require
@@ -152,7 +153,7 @@ def ask(
     db.add(request)
     db.commit()
     found = describe(db, user, request)
-    background.add_task(coordinator.handle, open_session, request.id,
+    start_work(background, coordinator.handle, open_session, request.id,
                         solver.answer if body.solve else None)
     return found
 

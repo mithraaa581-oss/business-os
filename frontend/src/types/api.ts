@@ -548,3 +548,19 @@ export interface ProblemEmail {
   subject: string
   latest: { id: number; question: string; status: 'running' | 'completed' | 'failed'; created_at: string } | null
 }
+
+export interface StoredFile {
+  id: number
+  name: string
+  size: number
+  uploaded_by: string
+  created_at: string
+}
+
+export interface FileList {
+  files: StoredFile[]
+  used_bytes: number
+  limit_bytes: number
+  max_file_bytes: number
+  part_bytes: number
+}

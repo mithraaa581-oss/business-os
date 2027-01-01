@@ -4,7 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import SecretStr, field_validator
+from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
@@ -18,6 +18,11 @@ class Settings(BaseSettings):
     environment: Literal["development", "production"] = "development"
     allowed_origins: str = "http://localhost:5173"
     render_external_url: str = ""  # set by Render: the address it gave this site
+    vercel: bool = False  # set by Vercel, like the three addresses below
+    vercel_project_production_url: str = ""
+    vercel_branch_url: str = ""
+    vercel_url: str = ""
+    cron_secret: SecretStr | None = None  # lets an outside clock start due work. See api/schedule.py
     frontend_dir: Path | None = None  # the built website, when the backend serves it too
     client_ip_header: str = ""  # where the host puts the visitor's address, if it can't be forged
     session_hours: int = 12
@@ -65,6 +70,16 @@ class Settings(BaseSettings):
                 return "postgresql+psycopg://" + url.removeprefix(prefix)
         return url
 
+    @model_validator(mode="after")
+    def _on_vercel(self) -> "Settings":
+        """What is always true there, so it can't be forgotten."""
+        if self.vercel:
+            self.environment = "production"
+            self.client_ip_header = "x-real-ip"  # Vercel overwrites whatever a visitor sends
+            if "session_hours" not in self.model_fields_set:
+                self.session_hours = 30 * 24  # people stay signed in for 30 days
+        return self
+
     def may_email(self, organisation_id: int) -> bool:
         listed = {part.strip() for part in self.email_organisations.split(",") if part.strip()}
         return str(organisation_id) in listed if listed else not self.is_production
@@ -79,8 +94,10 @@ class Settings(BaseSettings):
 
     @property
     def origins(self) -> set[str]:
-        return {o.strip().rstrip("/") for o in f"{self.allowed_origins},{self.render_external_url}".split(",")
-                if o.strip()}
+        given = f"{self.allowed_origins},{self.render_external_url}".split(",")
+        vercel = [f"https://{host}" for host in (
+            self.vercel_project_production_url, self.vercel_branch_url, self.vercel_url) if host]
+        return {o.strip().rstrip("/") for o in [*given, *vercel] if o.strip()}
 
 
 @lru_cache

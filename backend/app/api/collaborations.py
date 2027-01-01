@@ -5,6 +5,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+from app.background import start as start_work
 from app.agents.registry import find_capability
 from app.api.agents import TaskDetail, detail, may_see, visible_tasks
 from app.api.assistant import SessionOpener, session_opener
@@ -144,7 +145,7 @@ def start(body: Start, db: Db, user: Runner, background: BackgroundTasks,
     run = service.start(db, user, body.playbook)
     db.commit()
     found = describe(db, user, run)
-    background.add_task(service.execute, open_session, run.id)
+    start_work(background, service.execute, open_session, run.id)
     return found
 
 
@@ -159,5 +160,5 @@ def retry(run_id: int, db: Db, user: Runner, background: BackgroundTasks,
     run = service.retry(db, user, run_id)
     db.commit()
     found = describe(db, user, run)
-    background.add_task(service.execute, open_session, run.id)
+    start_work(background, service.execute, open_session, run.id)
     return found

@@ -2,7 +2,7 @@ import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react
 import { AppShell } from '@/components/layout/AppShell'
 import { ErrorPanel } from '@/components/shared/ErrorPanel'
 import { useSignedOutView } from '@/hooks/useSignedOutView'
-import { useSessionQuery } from '@/hooks/useSession'
+import { hasAccountHere, useSessionQuery } from '@/hooks/useSession'
 import { AgentDetails } from '@/pages/AgentDetails'
 import { AgentNetwork } from '@/pages/AgentNetwork'
 import { Analytics } from '@/pages/Analytics'
@@ -13,6 +13,7 @@ import { Report } from '@/pages/Report'
 import { Simulator } from '@/pages/Simulator'
 import { Assistant } from '@/pages/Assistant'
 import { Autopilot } from '@/pages/Autopilot'
+import { Files } from '@/pages/Files'
 import { Guide } from '@/pages/Guide'
 import { HowItWorks } from '@/pages/HowItWorks'
 import { Overview } from '@/pages/Overview'
@@ -66,7 +67,8 @@ export function App() {
     )
   }
   if (!session.data) {
-    if (view === 'welcome') return <Welcome />
+    // Someone with an account wants to sign in, not to be asked to create an organisation again.
+    if (view === 'welcome' && !(hasAccountHere() && window.location.hash !== '#welcome')) return <Welcome />
     if (view === 'how') return <HowItWorks />
     if (view === 'terms') return <Terms />
     return <SignIn registering={view === 'register'} />
@@ -86,6 +88,7 @@ export function App() {
           <Route path="workflows/:id/edit" element={<WorkflowEditor />} />
           <Route path="approvals" element={<Approvals />} />
           <Route path="autopilot" element={<Autopilot />} />
+          <Route path="files" element={<Files />} />
           <Route path="guide" element={<Guide />} />
           <Route path="analytics" element={<Analytics />} />
           <Route path="collaboration" element={<Collaboration />} />

@@ -6,6 +6,7 @@ from pydantic import BaseModel, StringConstraints
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.background import start as start_work
 from app.api.agents import InputField, describe, may_see, visible_tasks
 from app.api.assistant import SessionOpener, session_opener
 from app.api.deps import Db, require
@@ -198,5 +199,5 @@ def run(
     started = service.start(db, user, workflow_id)
     db.commit()
     found = describe_one(db, user, service.find(db, user, workflow_id))
-    background.add_task(service.execute, open_session, started.id)
+    start_work(background, service.execute, open_session, started.id)
     return found

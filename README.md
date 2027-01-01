@@ -11,6 +11,8 @@ Sign-in, the overview, analytics and all nine agents work on real records. With 
 key, BIZIQ answers typed questions and follow-ups, plans workflows from a sentence, and **Autopilot** looks
 into new warnings by itself and prepares what to do. People approve everything. Voice is not built.
 
+**Files** keeps papers up to 30 MB each, 200 MB for each business. The agents don't read them.
+
 To present it, see [DEMO.md](DEMO.md). To put it online, see [DEPLOY.md](DEPLOY.md).
 
 **Explore Business OS** on the welcome page opens Nexora Retail, a made-up shop. Each visitor gets a
