@@ -6,6 +6,7 @@ import { Button, buttonVariants } from '@/components/ui/button'
 import { SelectField, TextField } from '@/components/ui/field'
 import { AgentConstellation } from '@/components/welcome/AgentConstellation'
 import { isFingerprintSetUpHere, useFingerprintAvailable, useFingerprintSignIn } from '@/hooks/useFingerprint'
+import { usePinHere, usePinSignIn } from '@/hooks/usePin'
 import { useSignIn } from '@/hooks/useSession'
 import { ApiError, api } from '@/services/api'
 import type { RegisterInput } from '@/types/api'
@@ -70,10 +71,54 @@ function FingerprintSignIn() {
         <Fingerprint aria-hidden />
         {signIn.isPending ? 'Waiting for your finger…' : 'Use fingerprint'}
       </Button>
-      <p className="flex items-center gap-3 text-sm text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">
-        or use your password
-      </p>
     </div>
+  )
+}
+
+/** Six digits, sent as soon as the last is typed. Only in a browser where a PIN was set. */
+function PinSignIn() {
+  const here = usePinHere()
+  const signIn = usePinSignIn()
+  const [pin, setPin] = useState('')
+  const name = here.data?.name
+  if (!name) return <div className="mb-6 empty:hidden"><FormError error={signIn.error} /></div>
+  return (
+    <div className="mb-6">
+      <TextField
+        label={`PIN for ${name}`}
+        type="password"
+        inputMode="numeric"
+        autoComplete="off"
+        maxLength={6}
+        autoFocus
+        className="h-12 w-full rounded-md border border-input bg-card px-3 text-center text-2xl tracking-[0.5em]"
+        value={pin}
+        disabled={signIn.isPending}
+        error={signIn.error?.message}
+        hint={signIn.isPending ? 'Opening…' : 'Type your 6 digits'}
+        onChange={(event) => {
+          const digits = event.target.value.replace(/\D/g, '')
+          setPin(digits)
+          if (digits.length === 6) signIn.mutate(digits, { onError: () => setPin('') })
+        }}
+      />
+    </div>
+  )
+}
+
+function QuickWays() {
+  const pin = usePinHere().data?.name
+  const fingerprint = useFingerprintAvailable() && isFingerprintSetUpHere()
+  return (
+    <>
+      <FingerprintSignIn />
+      <PinSignIn />
+      {(pin || fingerprint) && (
+        <p className="mb-6 flex items-center gap-3 text-sm text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">
+          or use your password
+        </p>
+      )}
+    </>
   )
 }
 
@@ -178,7 +223,7 @@ export function SignIn({ registering }: { registering: boolean }) {
           <h1 className="mb-6 page-title">
             {registering ? 'Create an organisation' : 'Welcome back'}
           </h1>
-          {!registering && <FingerprintSignIn />}
+          {!registering && <QuickWays />}
           {registering ? <RegisterForm /> : <LoginForm />}
           <p className="mt-6 text-muted-foreground">
             {registering ? 'Already have an account?' : 'New to Business OS?'}{' '}

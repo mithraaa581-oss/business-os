@@ -51,7 +51,7 @@ async function ask<T>(action: () => Promise<T>): Promise<T> {
   }
 }
 
-function deviceName() {
+export function deviceName() {
   const agent = navigator.userAgent
   const device = /iPhone/.test(agent) ? 'iPhone' : /iPad/.test(agent) ? 'iPad' : /Android/.test(agent) ? 'Android'
     : /Windows/.test(agent) ? 'Windows' : /Mac/.test(agent) ? 'Mac' : /Linux|CrOS/.test(agent) ? 'Computer' : 'Device'

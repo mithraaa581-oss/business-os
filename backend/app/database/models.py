@@ -185,6 +185,23 @@ class Passkey(Base):
     user: Mapped[User] = relationship()
 
 
+class DevicePin(Base):
+    """A short PIN that works only with the secret in one browser's cookie."""
+
+    __tablename__ = "device_pins"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    pin_hash: Mapped[str] = mapped_column(String(255))
+    device: Mapped[str] = mapped_column(String(80))
+    failures: Mapped[int] = mapped_column(server_default="0")  # wrong tries since the last right one
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    user: Mapped[User] = relationship()
+
+
 class PasskeyChallenge(Base):
     """A random number a device must sign. Each works once, for a few minutes."""
 

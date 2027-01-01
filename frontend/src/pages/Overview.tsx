@@ -12,7 +12,7 @@ import { SolveBox } from '@/components/biziq/SolveBox'
 import { buttonVariants } from '@/components/ui/button'
 import { WelcomeCard } from '@/components/guide/WelcomeCard'
 import { UpcomingRuns } from '@/components/dashboard/UpcomingRuns'
-import { FingerprintCard } from '@/components/shared/FingerprintCard'
+import { QuickSignInCard } from '@/components/shared/QuickSignInCard'
 import { ErrorPanel } from '@/components/shared/ErrorPanel'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useSession } from '@/hooks/useSession'
@@ -86,7 +86,7 @@ export function Overview() {
           </Link>
         )}
       </header>
-      <FingerprintCard />
+      <QuickSignInCard />
       {permissions.includes('agents.run') && <SolveBox hasRecords={has_records} />}
       <WelcomeCard />
       {has_records && <HealthSummary health={health} calculatedAt={generated_at} />}

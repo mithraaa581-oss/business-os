@@ -565,8 +565,8 @@ export interface FileList {
   part_bytes: number
 }
 
-/** A device that can sign someone in by fingerprint, face or PIN. */
-export interface Passkey {
+/** A device that can sign someone in by fingerprint or by PIN. */
+export interface SignInDevice {
   id: number
   device: string
   created_at: string

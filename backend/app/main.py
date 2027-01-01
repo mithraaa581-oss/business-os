@@ -8,7 +8,7 @@ from sqlalchemy import text
 from app import scheduler, website
 from app.api import (
     activity, agents, analytics, approvals, assistant, authentication, autopilot, dashboard,
-    collaborations, files, guide, passkeys, schedule, simulator, workflows,
+    collaborations, files, guide, passkeys, pins, schedule, simulator, workflows,
 )
 from app.api.deps import Db
 from app.core.config import get_settings
@@ -68,7 +68,7 @@ def health(db: Db) -> dict[str, str]:
 
 for module in (
     authentication, dashboard, analytics, agents, approvals, assistant, workflows, autopilot, guide,
-    activity, collaborations, simulator, files, passkeys, schedule,
+    activity, collaborations, simulator, files, passkeys, pins, schedule,
 ):
     app.include_router(module.router)
 

@@ -9,12 +9,12 @@ import { Analytics } from '@/pages/Analytics'
 import { Approvals } from '@/pages/Approvals'
 import { AuditHistory } from '@/pages/AuditHistory'
 import { Collaboration } from '@/pages/Collaboration'
+import { QuickSignIn } from '@/pages/QuickSignIn'
 import { Report } from '@/pages/Report'
 import { Simulator } from '@/pages/Simulator'
 import { Assistant } from '@/pages/Assistant'
 import { Autopilot } from '@/pages/Autopilot'
 import { Files } from '@/pages/Files'
-import { FingerprintSettings } from '@/pages/FingerprintSettings'
 import { Guide } from '@/pages/Guide'
 import { HowItWorks } from '@/pages/HowItWorks'
 import { Overview } from '@/pages/Overview'
@@ -90,7 +90,7 @@ export function App() {
           <Route path="approvals" element={<Approvals />} />
           <Route path="autopilot" element={<Autopilot />} />
           <Route path="files" element={<Files />} />
-          <Route path="fingerprint" element={<FingerprintSettings />} />
+          <Route path="quick-sign-in" element={<QuickSignIn />} />
           <Route path="guide" element={<Guide />} />
           <Route path="analytics" element={<Analytics />} />
           <Route path="collaboration" element={<Collaboration />} />

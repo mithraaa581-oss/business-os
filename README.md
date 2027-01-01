@@ -13,8 +13,8 @@ into new warnings by itself and prepares what to do. People approve everything. 
 
 **Files** keeps papers up to 30 MB each, 200 MB for each business. The agents don't read them.
 
-After signing in once with a password, people can use their **fingerprint**, face or device PIN. It works per device and per
-web address, so everyone sets it up again if the address changes.
+After signing in once with a password, people can use a **fingerprint** (offered on phones) or a 6-digit **PIN** (offered on
+computers). Both work per device and per web address, so everyone sets them up again if the address changes.
 
 To present it, see [DEMO.md](DEMO.md). To put it online, see [DEPLOY.md](DEPLOY.md).
 

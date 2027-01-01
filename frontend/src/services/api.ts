@@ -15,7 +15,7 @@ import type {
   GuideProgress,
   HealthPoint,
   Impact,
-  Passkey,
+  SignInDevice,
   Playbook,
   RegisterInput,
   Scenario,
@@ -83,16 +83,21 @@ export const api = {
   register: (body: RegisterInput) => request<Session>('/auth/register', { method: 'POST', body }),
   exploreDemo: () => request<Session>('/auth/demo', { method: 'POST' }),
   leaveDemo: () => request<Session>('/auth/demo/leave', { method: 'POST' }),
-  passkeys: () => request<Passkey[]>('/auth/passkeys'),
+  passkeys: () => request<SignInDevice[]>('/auth/passkeys'),
   newPasskeyOptions: () =>
     request<PublicKeyCredentialCreationOptionsJSON>('/auth/passkeys/new/options', { method: 'POST' }),
   addPasskey: (body: { credential: RegistrationResponseJSON; device: string }) =>
-    request<Passkey>('/auth/passkeys/new', { method: 'POST', body }),
+    request<SignInDevice>('/auth/passkeys/new', { method: 'POST', body }),
   removePasskey: (id: number) => request<void>(`/auth/passkeys/${id}`, { method: 'DELETE' }),
   passkeySignInOptions: (devices: string[]) =>
     request<PublicKeyCredentialRequestOptionsJSON>('/auth/passkeys/sign-in/options', { method: 'POST', body: { devices } }),
   passkeySignIn: (body: { credential: AuthenticationResponseJSON }) =>
     request<Session>('/auth/passkeys/sign-in', { method: 'POST', body }),
+  pinHere: () => request<{ name: string | null }>('/auth/pins/here'),
+  pins: () => request<SignInDevice[]>('/auth/pins'),
+  setPin: (body: { pin: string; device: string }) => request<SignInDevice>('/auth/pins', { method: 'POST', body }),
+  removePin: (id: number) => request<void>(`/auth/pins/${id}`, { method: 'DELETE' }),
+  pinSignIn: (body: { pin: string }) => request<Session>('/auth/pins/sign-in', { method: 'POST', body }),
   logout: () => request<void>('/auth/logout', { method: 'POST' }),
   dashboard: () => request<Dashboard>('/dashboard'),
   healthHistory: () => request<HealthPoint[]>('/dashboard/health-history'),

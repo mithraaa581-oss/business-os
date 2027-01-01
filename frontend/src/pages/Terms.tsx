@@ -12,7 +12,7 @@ const PARTS: [title: string, lines: string[]][] = [
   ]],
   ['Your account', [
     'Use your own email address, keep your password private, and add only records you are allowed to use.',
-    'If you set up fingerprint sign-in, your device checks your finger, face or PIN. Business OS never receives it. It keeps only a public key, the name of your device, and when it was used.',
+    'If you set up fingerprint sign-in, your device checks your finger, face or PIN. Business OS never receives it. It keeps only a public key, the name of your device, and when it was used. A PIN is kept scrambled, with a cookie that makes it work only in that browser.',
     "Don't use Business OS to mislead people, send spam, or try to see another organisation's records.",
   ]],
   ['Your records', [

@@ -114,9 +114,9 @@ function UserMenu() {
         </DropdownMenuItem>
         {!session.organisation.is_demo && (
           <DropdownMenuItem asChild>
-            <Link to="/fingerprint">
+            <Link to="/quick-sign-in">
               <Fingerprint aria-hidden />
-              Fingerprint sign-in
+              Fingerprint and PIN
             </Link>
           </DropdownMenuItem>
         )}
