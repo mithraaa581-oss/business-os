@@ -1,4 +1,4 @@
-import { ALargeSmall, ArrowLeft, Building2, ChevronDown, FlaskConical, LogOut, Menu } from 'lucide-react'
+import { ALargeSmall, ArrowLeft, Building2, ChevronDown, Fingerprint, FlaskConical, LogOut, Menu } from 'lucide-react'
 import { useState } from 'react'
 import { Link, NavLink, Outlet } from 'react-router'
 import { BiziqLauncher } from '@/components/biziq/BiziqLauncher'
@@ -112,6 +112,14 @@ function UserMenu() {
           <ALargeSmall aria-hidden />
           {size === 'large' ? 'Use standard text' : 'Use larger text'}
         </DropdownMenuItem>
+        {!session.organisation.is_demo && (
+          <DropdownMenuItem asChild>
+            <Link to="/fingerprint">
+              <Fingerprint aria-hidden />
+              Fingerprint sign-in
+            </Link>
+          </DropdownMenuItem>
+        )}
         {!session.organisation.is_demo && (
           <DropdownMenuItem
             disabled={openDemo.isPending}

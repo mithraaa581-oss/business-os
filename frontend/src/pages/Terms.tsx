@@ -12,11 +12,13 @@ const PARTS: [title: string, lines: string[]][] = [
   ]],
   ['Your account', [
     'Use your own email address, keep your password private, and add only records you are allowed to use.',
+    'If you set up fingerprint sign-in, your device checks your finger, face or PIN. Business OS never receives it. It keeps only a public key, the name of your device, and when it was used.',
     "Don't use Business OS to mislead people, send spam, or try to see another organisation's records.",
   ]],
   ['Your records', [
     'Your records belong to you. People in other organisations cannot see them in Business OS. Whoever runs this copy looks after the database they are kept in.',
     'Important actions are kept in an audit history that cannot be edited.',
+    'Files you upload are kept in the same database until you delete them. The agents and the AI model do not read them.',
     'Demo shops contain made-up records and are temporary.',
   ]],
   ['The AI model', [
@@ -49,7 +51,7 @@ export function Terms() {
       </header>
       <main className="mx-auto max-w-3xl px-6 py-12 sm:py-16">
         <h1 className="page-title">Terms and privacy</h1>
-        <p className="mt-3 text-muted-foreground">In plain words. Last updated 31 December 2026.</p>
+        <p className="mt-3 text-muted-foreground">In plain words. Last updated 2 January 2027.</p>
         {PARTS.map(([title, lines]) => (
           <section key={title} className="mt-10">
             <h2 className="font-display text-[1.75rem] leading-tight font-semibold">{title}</h2>

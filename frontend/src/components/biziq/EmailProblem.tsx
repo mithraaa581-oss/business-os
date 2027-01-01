@@ -13,6 +13,10 @@ const STATUS = {
 /** The address for sending a problem by email. Hidden when that isn't set up for this person. */
 export function EmailProblem({ problem }: { problem: string }) {
   const email = useQuery({ queryKey: ['problem-email'], queryFn: api.problemEmail, refetchInterval: 3_000 })
+  // Some hosts do nothing between visits, so an open page asks them to look for new emails.
+  useQuery({
+    queryKey: ['problem-email-check'], queryFn: api.checkEmail, enabled: !!email.data, refetchInterval: 20_000, retry: false,
+  })
   if (!email.data) return null
   const { to, sender, subject, latest } = email.data
   const body = problem.trim() || 'Describe your problem here.'

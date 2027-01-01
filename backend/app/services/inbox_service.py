@@ -23,7 +23,7 @@ from email.message import EmailMessage
 from email.utils import formataddr, make_msgid, parseaddr
 
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text as sql
 from sqlalchemy.orm import Session
 
 from app.agents.registry import REGISTRY
@@ -49,6 +49,10 @@ DEMO_CODE = re.compile(r"\s*\(demo shop (\d{1,9})-([0-9a-f]{12})\)", re.IGNORECA
 RELAY_HOST = "https://script.google.com/"
 LABELS = ("Finding", "Evidence", "Problem", "Action", "Impact")
 
+CHECK_EVERY = 15  # seconds between looks that open pages ask for
+LOCK = 30_000_002  # any fixed number: one email is saved at a time, however many copies of the site look
+
+_looked = -CHECK_EVERY  # when an open page last had the mailbox looked at
 _not_ours: set[bytes] = set()  # demo codes from another copy of the site, so they aren't fetched every time
 _refused: tuple[tuple[str, str], float] | None = None  # the sign-in that failed, and when
 
@@ -183,6 +187,7 @@ def address_for(db: Session, user: User) -> Address | None:
 def _accept(db: Session, user: User, message: EmailMessage, sender: str) -> int | None:
     """Saves one problem. The audit entry remembers which message to answer."""
     message_id = email_service.one_line(str(message.get("Message-ID", "")))[:500]
+    db.execute(sql("SELECT pg_advisory_xact_lock(:key)"), {"key": LOCK})
     received = select(func.count()).select_from(AuditLog).where(AuditLog.action == RECEIVED)
     if message_id and db.scalar(received.where(AuditLog.details["message_id"].astext == message_id)):
         return None
@@ -325,6 +330,8 @@ def compose(settings: Settings, user: User, parts: list[tuple[str, list[str]]],
             subject: str, message_id: str, sender: str) -> EmailMessage:
     organisation = user.organisation
     site = settings.allowed_origins.split(",")[0].strip().rstrip("/")
+    if settings.vercel and settings.vercel_project_production_url:
+        site = f"https://{settings.vercel_project_production_url}"
     # Links to this computer look like spam to mail filters, and don't open on a phone.
     link = f"{site}/approvals" if site.startswith("https://") else None
     decide = "To decide, open Business OS and choose Approvals."
@@ -407,3 +414,18 @@ def handle(open_session: Callable[[], AbstractContextManager[Session]], request_
             db, request.organisation_id, REPLIED, f"BIZIQ answered {user.full_name} by email",
             agent_name="BIZIQ", details={"request_id": request_id})
         db.commit()
+
+
+def look_now(open_session: Callable[[], AbstractContextManager[Session]]) -> None:
+    """For hosts where nothing runs between visits: an open page asks for this. Ends when all is answered."""
+    global _looked
+    if time.monotonic() - _looked < CHECK_EVERY:
+        return
+    _looked = time.monotonic()
+    with open_session() as db:
+        found = claim_new(db)
+    for request_id in found:
+        try:
+            handle(open_session, request_id)
+        except Exception:
+            log.exception("an emailed problem could not be answered")  # the others still are

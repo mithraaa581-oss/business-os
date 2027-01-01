@@ -108,6 +108,9 @@ def test_an_emailed_problem_is_worked_on_and_answered(ai, sign_in, db, server, r
     online = inbox_service.compose(inbox_service.Settings(), user, [("A", ["b"])], "x", "", OWNER)
     assert all("https://shop.test/approvals" in online.get_body(kind).get_content() for kind in ("plain", "html"))
     assert "&lt;low&gt;" in message.get_body("html").get_content()
+    server.values |= {"vercel": True, "vercel_project_production_url": "mine.vercel.app"}
+    online = inbox_service.compose(inbox_service.Settings(), user, [("A", ["b"])], "x", "", OWNER)
+    assert "https://mine.vercel.app/approvals" in online.get_body("plain").get_content()
     assert db.scalar(select(Approval.status).where(Approval.reason == REASON) if hasattr(Approval, "reason")
                      else select(Approval.status).order_by(Approval.id.desc()).limit(1)) == "pending"
     assert db.scalar(select(func.count(AuditLog.id)).where(AuditLog.action == inbox_service.REPLIED)) == 1
@@ -269,3 +272,23 @@ def test_words_come_from_html_and_leave_the_signature(server):
     html = b"Subject: Late\r\nContent-Type: text/html\r\n\r\n<style>x{}</style><p>Van &amp; stock</p>late<br>\r\n"
     assert inbox_service.words(parsed(html)) == "Late\nVan & stock\nlate"
     assert inbox_service.words(parsed(raw(body="Help\r\n-- \r\nMe"))) == "Coffee\nHelp"
+
+
+def test_an_open_page_has_emails_answered_where_nothing_else_runs(ai, sign_in, client, db, server, replies, monkeypatch):  # noqa: F811
+    from app.api.assistant import session_opener
+    from app.core.config import get_settings
+    from app.main import app
+
+    app.dependency_overrides[session_opener] = lambda: lambda: nullcontext(db)
+    user = sign_in("owner")
+    monkeypatch.setattr(inbox_service, "_looked", -inbox_service.CHECK_EVERY)
+    monkeypatch.setattr(inbox_service, "address_for", lambda *_: object())
+    server.mail.append(raw())
+    assert client.post("/api/assistant/email/check").status_code == 204
+    assert server.sign_ins == 0  # elsewhere the server looks by itself
+    monkeypatch.setattr(get_settings(), "vercel", True)
+    ai.text("Finding: Beans are low.")
+    assert client.post("/api/assistant/email/check").status_code == 204
+    assert len(replies) == 1 and server.sign_ins == 1
+    client.post("/api/assistant/email/check")
+    assert server.sign_ins == 1  # not again so soon

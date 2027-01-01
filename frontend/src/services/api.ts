@@ -15,6 +15,7 @@ import type {
   GuideProgress,
   HealthPoint,
   Impact,
+  Passkey,
   Playbook,
   RegisterInput,
   Scenario,
@@ -30,6 +31,13 @@ import type {
   WorkflowOptions,
   WorkflowPlan,
 } from '@/types/api'
+
+import type {
+  AuthenticationResponseJSON,
+  PublicKeyCredentialCreationOptionsJSON,
+  PublicKeyCredentialRequestOptionsJSON,
+  RegistrationResponseJSON,
+} from '@simplewebauthn/browser'
 
 export class ApiError extends Error {
   constructor(
@@ -75,6 +83,16 @@ export const api = {
   register: (body: RegisterInput) => request<Session>('/auth/register', { method: 'POST', body }),
   exploreDemo: () => request<Session>('/auth/demo', { method: 'POST' }),
   leaveDemo: () => request<Session>('/auth/demo/leave', { method: 'POST' }),
+  passkeys: () => request<Passkey[]>('/auth/passkeys'),
+  newPasskeyOptions: () =>
+    request<PublicKeyCredentialCreationOptionsJSON>('/auth/passkeys/new/options', { method: 'POST' }),
+  addPasskey: (body: { credential: RegistrationResponseJSON; device: string }) =>
+    request<Passkey>('/auth/passkeys/new', { method: 'POST', body }),
+  removePasskey: (id: number) => request<void>(`/auth/passkeys/${id}`, { method: 'DELETE' }),
+  passkeySignInOptions: () =>
+    request<PublicKeyCredentialRequestOptionsJSON>('/auth/passkeys/sign-in/options', { method: 'POST' }),
+  passkeySignIn: (body: { credential: AuthenticationResponseJSON }) =>
+    request<Session>('/auth/passkeys/sign-in', { method: 'POST', body }),
   logout: () => request<void>('/auth/logout', { method: 'POST' }),
   dashboard: () => request<Dashboard>('/dashboard'),
   healthHistory: () => request<HealthPoint[]>('/dashboard/health-history'),
@@ -104,6 +122,7 @@ export const api = {
   task: (id: number) => request<TaskDetail>(`/tasks/${id}`),
   aiStatus: () => request<AiStatus>('/assistant/status'),
   problemEmail: () => request<ProblemEmail | null>('/assistant/email'),
+  checkEmail: () => request<void>('/assistant/email/check', { method: 'POST' }).then(() => null),
   questions: () => request<AssistantRequestSummary[]>('/assistant/requests'),
   question: (id: number) => request<AssistantRequest>(`/assistant/requests/${id}`),
   clearQuestions: () => request<void>('/assistant/requests', { method: 'DELETE' }),

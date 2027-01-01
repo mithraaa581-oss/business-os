@@ -12,6 +12,7 @@ from app.background import start as start_work
 from app.agents.registry import REGISTRY
 from app.api.agents import TaskDetail, detail, may_see
 from app.api.deps import Db, can, require
+from app.core.config import get_settings
 from app.core.errors import AppError
 from app.core.permissions import AGENTS_RUN, FINANCE_VIEW
 from app.core.security import LoginThrottle
@@ -110,6 +111,16 @@ def get_status(user: Asker) -> ai_service.AiStatus:
 def get_email(db: Db, user: Asker) -> inbox_service.Address | None:
     """Where you can email a problem, or nothing if that isn't set up for you."""
     return inbox_service.address_for(db, user)
+
+
+@router.post("/email/check", status_code=204)
+def check_email(
+    db: Db, user: Asker, open_session: Annotated[SessionOpener, Depends(session_opener)],
+) -> None:
+    """Looks for new emailed problems and answers them, on a host that can't do so by itself."""
+    if get_settings().vercel and inbox_service.address_for(db, user):
+        db.commit()  # so this doesn't hold a transaction while the agents work
+        inbox_service.look_now(open_session)
 
 
 @router.post("/photo")

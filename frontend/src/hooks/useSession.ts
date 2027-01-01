@@ -49,6 +49,10 @@ export function useSignIn<Input>(action: (input: Input) => Promise<Session>) {
     mutationFn: action,
     onSuccess: (session) => {
       rememberAccount(session)
+      // Someone signing in from the front page goes to their business, not back to that page.
+      if (!session.organisation.is_demo && window.location.pathname === '/welcome') {
+        window.history.replaceState(null, '', '/')
+      }
       client.setQueryData(SESSION_KEY, session)
     },
   })

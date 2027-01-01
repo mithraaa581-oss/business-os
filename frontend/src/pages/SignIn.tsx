@@ -1,9 +1,11 @@
+import { Fingerprint } from 'lucide-react'
 import type { FormEvent } from 'react'
 import { RETURNING, SLOGAN, TAGLINE } from '@/brand'
 import { Logo } from '@/components/shared/Logo'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { SelectField, TextField } from '@/components/ui/field'
 import { AgentConstellation } from '@/components/welcome/AgentConstellation'
+import { isFingerprintSetUpHere, useFingerprintAvailable, useFingerprintSignIn } from '@/hooks/useFingerprint'
 import { useSignIn } from '@/hooks/useSession'
 import { ApiError, api } from '@/services/api'
 import type { RegisterInput } from '@/types/api'
@@ -48,6 +50,30 @@ function LoginForm() {
         {signIn.isPending ? 'Signing in…' : 'Sign in'}
       </Button>
     </form>
+  )
+}
+
+/** First on the page, and the main button, for someone who has set it up in this browser. */
+function FingerprintSignIn() {
+  const signIn = useFingerprintSignIn()
+  const available = useFingerprintAvailable()
+  if (!available) return null
+  return (
+    <div className="mb-6 space-y-4">
+      <FormError error={signIn.error} />
+      <Button
+        variant={isFingerprintSetUpHere() ? 'default' : 'outline'}
+        className="h-12 w-full"
+        disabled={signIn.isPending}
+        onClick={() => signIn.mutate(undefined)}
+      >
+        <Fingerprint aria-hidden />
+        {signIn.isPending ? 'Waiting for your finger…' : 'Use fingerprint'}
+      </Button>
+      <p className="flex items-center gap-3 text-sm text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">
+        or use your password
+      </p>
+    </div>
   )
 }
 
@@ -152,6 +178,7 @@ export function SignIn({ registering }: { registering: boolean }) {
           <h1 className="mb-6 page-title">
             {registering ? 'Create an organisation' : 'Welcome back'}
           </h1>
+          {!registering && <FingerprintSignIn />}
           {registering ? <RegisterForm /> : <LoginForm />}
           <p className="mt-6 text-muted-foreground">
             {registering ? 'Already have an account?' : 'New to Business OS?'}{' '}

@@ -42,15 +42,19 @@ Vercel runs the website and the backend, and Neon keeps the records. `vercel.jso
    | `DATABASE_URL` | The Neon connection string, the same one Render uses |
    | `GEMINI_API_KEY` | The same key as on Render |
    | `DEMO_AI` | `yes` if demo visitors may use that key |
-   | `CRON_SECRET` | A long random password you make up, for step 4 |
+   | `CRON_SECRET` | A long random password you make up, for step 5 |
 
    People stay signed in for 30 days there. To change that, add `SESSION_HOURS`.
    `ENVIRONMENT` and `ALLOWED_ORIGINS` aren't needed there, even with your own domain.
 3. Redeploy, then open the address under **Domains** in a private window. If Vercel asks for a login, turn off
    **Settings**, **Deployment Protection**, **Vercel Authentication**.
-4. For schedules, Autopilot and emailed problems: on GitHub, open the repository's **Settings**, **Secrets and variables**,
-   **Actions**. Add the secret `CRON_SECRET` (same value) and the variable `SITE_URL` (the address, no slash at the end).
-   GitHub then starts due work about once an hour. More often would keep the free database awake and use up its month.
+4. For problems by email, copy `INBOX_USER`, `INBOX_ACCOUNTS`, `INBOX_PASSWORD` and `INBOX_RELAY_URL` from Render, and
+   redeploy. While someone has the Overview open, the site looks for emails every 20 seconds.
+5. To answer emails when nobody is on the site, and to run schedules and Autopilot: signed in as the `INBOX_USER` mailbox,
+   open the mail script at https://script.google.com. Replace its code with the new `backend/scripts/mail_relay.gs`, fill in
+   `SITE` and `SECRET` (same as `CRON_SECRET`) at the top, and save. Choose `setUp`, press **Run**, and allow it. It doesn't
+   need deploying again. It wakes the site within about a minute of an email, and once an hour for schedules. More often would
+   keep the free database awake and use up its month.
 
 Good to know:
 - New database tables are added by `python -m alembic upgrade head`. Render does this on every upload. Without Render, run

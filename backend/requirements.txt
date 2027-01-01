@@ -9,3 +9,4 @@ anthropic>=1.17,<2
 google-genai>=3.12,<4
 argon2-cffi>=23.1,<26
 tzdata
+webauthn>=3.1,<4

@@ -564,3 +564,11 @@ export interface FileList {
   max_file_bytes: number
   part_bytes: number
 }
+
+/** A device that can sign someone in by fingerprint, face or PIN. */
+export interface Passkey {
+  id: number
+  device: string
+  created_at: string
+  last_used_at: string | null
+}
