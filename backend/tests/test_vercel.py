@@ -2,7 +2,7 @@ from fastapi import BackgroundTasks
 from pydantic import SecretStr
 
 from app import background, scheduler
-from app.core.config import Settings, get_settings
+from app.core.config import BACKEND_DIR, Settings, get_settings
 
 
 def on_vercel(monkeypatch, **more):
@@ -40,3 +40,9 @@ def test_only_the_clock_can_start_due_work(client, monkeypatch):
     assert checks == []
     assert client.post("/api/schedule/check", headers={"Authorization": "Bearer a-long-secret"}).status_code == 204
     assert checks == [1]
+
+
+def test_vercel_installs_the_same_packages():
+    """Vercel reads the list at the top of the repository, and can't follow a link to the other one."""
+    ours = BACKEND_DIR / "requirements.txt"
+    assert (BACKEND_DIR.parent / "requirements.txt").read_text().split() == ours.read_text().split()
