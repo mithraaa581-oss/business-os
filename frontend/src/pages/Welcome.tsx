@@ -214,19 +214,14 @@ export function Welcome({ signedIn = false }: { signedIn?: boolean }) {
             <div className="mt-9 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:gap-4 lg:mt-10 lg:max-xl:gap-3">
               {enter('Explore Business OS', big)}
               {create(big)}
+              {!own && signIn(big)}
               <a href="#steps" onClick={(event) => goTo(event, 'steps')} className={cn(open, big)}>
                 Discover how it works
               </a>
             </div>
             {failed}
             {createOrganisation.error && <p role="alert" className="mt-4 text-critical">{createOrganisation.error.message}</p>}
-            {own ? (
-              <p className="mt-6 text-muted-foreground">You are signed in to {own.name}. Explore opens it.</p>
-            ) : (
-              <p className="mt-6 flex flex-wrap items-center gap-x-3 gap-y-2 text-muted-foreground">
-                Already have an account? {signIn('h-11 text-foreground')}
-              </p>
-            )}
+            {own && <p className="mt-6 text-muted-foreground">You are signed in to {own.name}. Explore opens it.</p>}
             {toSignIn.error && <p role="alert" className="mt-4 text-critical">{toSignIn.error.message}</p>}
           </div>
           <AgentConstellation className="welcome-enter [animation-delay:0.15s] mx-auto max-w-2xl max-sm:-mx-8 max-sm:w-auto lg:max-w-none" />
