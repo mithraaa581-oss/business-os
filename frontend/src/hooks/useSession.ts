@@ -90,13 +90,13 @@ export function useSignOut() {
   })
 }
 
-/** Opens the form for a new organisation. One browser holds one sign-in, so it signs out first. */
-export function useCreateOrganisation() {
+/** Opens the form for a new organisation, or for signing in. One browser holds one sign-in, so it signs out first. */
+export function useCreateOrganisation(form: 'register' | 'sign-in' = 'register') {
   const signOut = useSignOut()
   return {
     isPending: signOut.isPending,
     error: signOut.error,
     // Not an onSuccess, which is skipped once signing out has removed the page.
-    start: () => void signOut.mutateAsync().then(() => window.location.assign('/#register'), () => {}),
+    start: () => void signOut.mutateAsync().then(() => window.location.assign(`/#${form}`), () => {}),
   }
 }

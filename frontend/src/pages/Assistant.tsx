@@ -187,7 +187,7 @@ function FollowUp({ request }: { request: AssistantRequest }) {
         <input
           id="follow-up"
           required
-          minLength={3}
+          minLength={2}
           maxLength={2000}
           value={question}
           onChange={(event) => setQuestion(event.target.value)}
@@ -411,7 +411,7 @@ export function Assistant() {
             label="Your question"
             rows={3}
             required
-            minLength={3}
+            minLength={2}
             maxLength={2000}
             value={question}
             onChange={(event) => setQuestion(event.target.value)}

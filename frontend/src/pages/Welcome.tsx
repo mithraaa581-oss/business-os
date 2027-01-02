@@ -5,7 +5,7 @@ import { Logo } from '@/components/shared/Logo'
 import { buttonVariants } from '@/components/ui/button'
 import { AgentConstellation } from '@/components/welcome/AgentConstellation'
 import { ConnectedVisual, ControlVisual, InsightVisual } from '@/components/welcome/FeatureVisuals'
-import { useCreateOrganisation, useOpenDemo, useSignIn } from '@/hooks/useSession'
+import { useCreateOrganisation, useSessionQuery, useSignIn } from '@/hooks/useSession'
 import { api } from '@/services/api'
 import { cn } from '@/utils/cn'
 
@@ -115,7 +115,16 @@ export function Welcome({ signedIn = false }: { signedIn?: boolean }) {
       document.removeEventListener('pointerdown', onPress)
     }
   }, [menuOpen])
-  const openDemo = useOpenDemo()
+  const session = useSessionQuery().data
+  const own = session && !session.organisation.is_demo ? session.organisation : null
+  const toSignIn = useCreateOrganisation('sign-in')
+  // A visitor to the demo shop has a session too, which has to end first.
+  const signIn = (className?: string) =>
+    signedIn ? (
+      <button type="button" disabled={toSignIn.isPending} onClick={toSignIn.start} className={cn(open, className)}>Sign in</button>
+    ) : (
+      <a href="#sign-in" className={cn(open, className)}>Sign in</a>
+    )
   const demo = useSignIn(async () => {
     const session = await api.exploreDemo()
     window.history.replaceState(null, '', '/') // open on the overview, not back on this page
@@ -154,7 +163,8 @@ export function Welcome({ signedIn = false }: { signedIn?: boolean }) {
           <nav aria-label="Main" className="hidden items-center gap-7 font-medium md:flex lg:gap-10">
             <SectionLinks className="relative py-2 after:absolute after:inset-x-0 after:bottom-0.5 after:h-px after:origin-left after:scale-x-0 after:bg-gold after:transition-transform after:duration-300 hover:after:scale-x-100 focus-visible:after:scale-x-100" />
             <span className="flex items-center gap-3">
-              {create('hidden lg:inline-flex')}
+              {create('hidden xl:inline-flex')}
+              {!own && signIn()}
               {enter('Get started')}
             </span>
           </nav>
@@ -178,6 +188,7 @@ export function Welcome({ signedIn = false }: { signedIn?: boolean }) {
           <nav id="menu" aria-label="Main" className={cn(wrap, 'welcome-menu absolute inset-x-0 top-full flex flex-col border-y bg-background pt-2 pb-6 shadow-[0_16px_32px_rgb(23_43_70/0.1)] md:hidden')}>
             <SectionLinks className="border-b py-3.5 text-lg font-medium" onGo={() => setMenuOpen(false)} />
             {enter('Get started', 'mt-5 h-13 text-base')}
+            {!own && signIn('mt-3 h-13 text-base')}
             {create('mt-3 h-13 text-base')}
           </nav>
         )}
@@ -209,21 +220,14 @@ export function Welcome({ signedIn = false }: { signedIn?: boolean }) {
             </div>
             {failed}
             {createOrganisation.error && <p role="alert" className="mt-4 text-critical">{createOrganisation.error.message}</p>}
-            {signedIn && (
-              <p className="mt-6 max-w-[56ch] text-sm text-muted-foreground">
-                Explore opens the business you are signed in to. Creating one signs you out first. New here?{' '}
-                <button type="button" disabled={openDemo.isPending} onClick={() => openDemo.mutate('/')} className="font-semibold text-foreground underline underline-offset-4">
-                  {openDemo.isPending ? 'Opening the demo shop…' : 'Open the demo shop'}
-                </button>
-                {openDemo.error && <span role="alert" className="mt-2 block text-critical">{openDemo.error.message}</span>}
+            {own ? (
+              <p className="mt-6 text-muted-foreground">You are signed in to {own.name}. Explore opens it.</p>
+            ) : (
+              <p className="mt-6 flex flex-wrap items-center gap-x-3 gap-y-2 text-muted-foreground">
+                Already have an account? {signIn('h-11 text-foreground')}
               </p>
             )}
-            {!signedIn && (
-              <p className="mt-6 max-w-[56ch] text-sm text-muted-foreground">
-                Explore opens a demo shop with made-up records. Have an account?{' '}
-                <a href="#sign-in" className="font-semibold text-foreground underline underline-offset-4">Sign in</a>
-              </p>
-            )}
+            {toSignIn.error && <p role="alert" className="mt-4 text-critical">{toSignIn.error.message}</p>}
           </div>
           <AgentConstellation className="welcome-enter [animation-delay:0.15s] mx-auto max-w-2xl max-sm:-mx-8 max-sm:w-auto lg:max-w-none" />
         </div>
@@ -313,7 +317,7 @@ export function Welcome({ signedIn = false }: { signedIn?: boolean }) {
           </div>
           <nav aria-label="Footer" className="flex flex-wrap gap-x-8 gap-y-3 font-medium">
             <SectionLinks className={quiet} />
-            {signedIn ? <Link to="/" className={quiet}>Overview</Link> : <a href="#sign-in" className={quiet}>Sign in</a>}
+            {own ? <Link to="/" className={quiet}>Overview</Link> : signedIn ? <button type="button" disabled={toSignIn.isPending} onClick={toSignIn.start} className={quiet}>Sign in</button> : <a href="#sign-in" className={quiet}>Sign in</a>}
             <a href="#terms" className={quiet}>Terms and privacy</a>
           </nav>
           <p className="w-full border-t pt-6 text-sm text-muted-foreground">© {new Date().getFullYear()} Business OS</p>

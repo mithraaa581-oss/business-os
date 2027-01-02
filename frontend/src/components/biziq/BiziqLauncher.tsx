@@ -1,13 +1,12 @@
-import { ArrowUp, ClipboardCheck, Compass, OctagonAlert, Send, X } from 'lucide-react'
+import { ClipboardCheck, Compass, OctagonAlert, Send, X } from 'lucide-react'
 import { Popover } from 'radix-ui'
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
-import { Button } from '@/components/ui/button'
 import { useGuide } from '@/components/guide/GuideProvider'
-import { useAskBiziq } from '@/hooks/useAskBiziq'
 import { useAttention } from '@/hooks/useAttention'
 import { useSession } from '@/hooks/useSession'
 import { formatNumber, plural } from '@/utils/format'
+import { BiziqChat, useBiziqChat } from './BiziqChat'
 import { BiziqIcon } from './BiziqIcon'
 
 const SHOWN_ALERTS = 3
@@ -35,20 +34,13 @@ export function BiziqLauncher() {
   const attention = useAttention()
   const guide = useGuide()
   const [open, setOpen] = useState(false)
-  const [question, setQuestion] = useState('')
-  const ask = useAskBiziq(() => {
-    setOpen(false)
-    setQuestion('')
-  })
+  const chat = useBiziqChat()
+  const talking = chat.turns.length > 0
   // On the workflow editor it would cover the step controls on a phone.
   if (guide.active || pathname === '/assistant' || /^\/workflows\/(new|\d+\/edit)$/.test(pathname)) return null
 
   const { alerts, toDecide, toSend, count } = attention
   const close = () => setOpen(false)
-  const submit = (event: FormEvent) => {
-    event.preventDefault()
-    if (!ask.isPending) ask.mutate({ question })
-  }
   const greeting = count
     ? `${plural(count, 'thing')} ${count === 1 ? 'needs' : 'need'} you`
     : attention.failed
@@ -65,7 +57,7 @@ export function BiziqLauncher() {
       >
         <BiziqIcon
           follow
-          mood={ask.isPending ? 'thinking' : count ? 'attentive' : 'idle'}
+          mood={chat.busy ? 'thinking' : count ? 'attentive' : 'idle'}
           className="size-9"
         />
         {count > 0 && (
@@ -89,7 +81,10 @@ export function BiziqLauncher() {
         >
           <header className="flex items-center gap-3 px-4 pt-4 pb-3">
             <BiziqIcon mood={count ? 'attentive' : 'idle'} className="size-8 text-primary" />
-            <h2 className="flex-1 text-lg font-semibold">{greeting}</h2>
+            <h2 className="flex-1 text-lg font-semibold">{talking ? 'BIZIQ' : greeting}</h2>
+            {talking && !chat.busy && (
+              <button type="button" onClick={chat.clear} className="text-sm font-medium text-primary-strong hover:underline">New chat</button>
+            )}
             <Popover.Close
               aria-label="Close"
               className="grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-muted"
@@ -97,7 +92,7 @@ export function BiziqLauncher() {
               <X className="size-4" aria-hidden />
             </Popover.Close>
           </header>
-          {count > 0 && (
+          {!talking && count > 0 && (
             <ul className="border-t py-1.5">
               {toDecide.length > 0 && (
                 <Row
@@ -137,42 +132,18 @@ export function BiziqLauncher() {
               )}
             </ul>
           )}
-          <ul className="border-t py-1.5">
-            <Row
-              to="/guide"
-              onOpen={close}
-              icon={<Compass className="mt-0.5 size-4.5 shrink-0 text-primary" aria-hidden />}
-            >
-              Show me how to do something
-            </Row>
-          </ul>
-          {permissions.includes('agents.run') && (
-            <form onSubmit={submit} className="border-t p-3">
-              <div className="flex items-center gap-2">
-                <input
-                  aria-label="Ask BIZIQ"
-                  placeholder="Ask about your business"
-                  required
-                  minLength={3}
-                  maxLength={2000}
-                  value={question}
-                  onChange={(event) => setQuestion(event.target.value)}
-                  className="h-10 min-w-0 flex-1 rounded-md border border-input bg-card px-3 text-[1rem] sm:text-base"
-                />
-                <Button type="submit" size="icon" aria-label="Ask" disabled={ask.isPending}>
-                  <ArrowUp aria-hidden />
-                </Button>
-              </div>
-              {ask.error && (
-                <p role="alert" className="mt-2 text-sm text-critical">
-                  {ask.error.message}{' '}
-                  <Link to="/assistant" onClick={close} className="font-medium underline">
-                    Open BIZIQ
-                  </Link>
-                </p>
-              )}
-            </form>
+          {!talking && (
+            <ul className="border-t py-1.5">
+              <Row
+                to="/guide"
+                onOpen={close}
+                icon={<Compass className="mt-0.5 size-4.5 shrink-0 text-primary" aria-hidden />}
+              >
+                Show me how to do something
+              </Row>
+            </ul>
           )}
+          {permissions.includes('agents.run') && <BiziqChat chat={chat} onLeave={close} />}
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>

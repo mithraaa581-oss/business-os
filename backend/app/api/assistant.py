@@ -33,7 +33,7 @@ def session_opener() -> SessionOpener:
 
 
 class Question(BaseModel):
-    question: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=2000)]
+    question: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=2000)]
     follows_id: int | None = None  # one of your own answered questions
     solve: bool = False  # a problem: BIZIQ also sends what agents prepare to Approvals
 
