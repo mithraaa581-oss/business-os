@@ -3,6 +3,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
 import './index.css'
+import { startLanguage } from './i18n/translate'
 import { ApiError } from './services/api'
 import { setTextSize, textSize } from './utils/textSize'
 
@@ -29,10 +30,12 @@ if (window.location.pathname === '/' && !window.location.hash && visit?.type ===
   window.history.replaceState(null, '', '/welcome')
 }
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <QueryClientProvider client={client}>
-      <App />
-    </QueryClientProvider>
-  </StrictMode>,
-)
+startLanguage().finally(() => {
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <QueryClientProvider client={client}>
+        <App />
+      </QueryClientProvider>
+    </StrictMode>,
+  )
+})

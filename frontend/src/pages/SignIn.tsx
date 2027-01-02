@@ -1,6 +1,8 @@
 import { Fingerprint } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { RETURNING, SLOGAN, TAGLINE } from '@/brand'
+import { LanguageButtons } from '@/components/shared/LanguagePicker'
+import { LivingBackground } from '@/components/shared/LivingBackground'
 import { Logo } from '@/components/shared/Logo'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { SelectField, TextField } from '@/components/ui/field'
@@ -140,7 +142,7 @@ function RegisterForm() {
         required
       />
       <div className="grid gap-5 sm:grid-cols-2">
-        <SelectField label="Currency" name="currency" defaultValue="" error={errors.currency} required>
+        <SelectField label="Currency" name="currency" translate="no" defaultValue="" error={errors.currency} required>
           <option value="" disabled>
             Choose a currency
           </option>
@@ -153,6 +155,7 @@ function RegisterForm() {
         <SelectField
           label="Time zone"
           name="timezone"
+          translate="no"
           defaultValue={LOCAL_TIMEZONE}
           error={errors.timezone}
         >
@@ -206,10 +209,14 @@ function RegisterForm() {
 export function SignIn({ registering }: { registering: boolean }) {
   return (
     <div className="grid min-h-dvh content-start lg:grid-cols-[minmax(24rem,5fr)_7fr] lg:content-stretch">
-      <div className="flex flex-col gap-8 border-b bg-muted p-6 sm:p-10 lg:justify-between lg:border-r lg:border-b-0 xl:p-14">
-        <a href="#welcome" aria-label="Business OS, back to the welcome page" className="self-start">
-          <Logo />
-        </a>
+      <div className="relative isolate flex flex-col gap-8 border-b bg-muted p-6 sm:p-10 lg:justify-between lg:border-r lg:border-b-0 xl:p-14">
+        <LivingBackground />
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <a href="#welcome" aria-label="Business OS, back to the welcome page">
+            <Logo />
+          </a>
+          <LanguageButtons label="Language" />
+        </div>
         <div>
           <p className="max-w-[12ch] font-display text-[2.75rem] leading-none font-semibold tracking-[-0.02em] text-balance lg:text-[4rem]">
             {registering ? SLOGAN : RETURNING}

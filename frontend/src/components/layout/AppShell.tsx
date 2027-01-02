@@ -2,6 +2,7 @@ import { ALargeSmall, ArrowLeft, Building2, ChevronDown, Fingerprint, FlaskConic
 import { useState } from 'react'
 import { Link, NavLink, Outlet } from 'react-router'
 import { BiziqLauncher } from '@/components/biziq/BiziqLauncher'
+import { LanguagePicker } from '@/components/shared/LanguagePicker'
 import { Logo } from '@/components/shared/Logo'
 import { Button } from '@/components/ui/button'
 import {
@@ -48,7 +49,7 @@ function Navigation({ onNavigate }: { onNavigate?: () => void }) {
                       )
                     }
                   >
-                    <Icon className="size-[1.125rem] [--biziq-eye:var(--color-muted)] in-aria-[current=page]:[--biziq-eye:var(--color-primary)]" aria-hidden />
+                    <Icon className="size-[1.125rem] shrink-0 [--biziq-eye:var(--color-muted)] in-aria-[current=page]:[--biziq-eye:var(--color-primary)]" aria-hidden />
                     {label}
                     {to === '/approvals' && waiting > 0 && (
                       <span className="ml-auto rounded-full bg-gold px-2 text-xs font-semibold text-nav">
@@ -199,7 +200,7 @@ export function AppShell() {
             <Navigation onNavigate={() => setMenuOpen(false)} />
           </SheetContent>
         </Sheet>
-        <p className="min-w-0 truncate font-medium">{organisation.name}</p>
+        <p translate="no" className="min-w-0 truncate font-medium">{organisation.name}</p>
         {organisation.is_demo && (
           <span className="flex shrink-0 items-center gap-1.5 rounded-md bg-warning/12 px-2 py-1 text-xs font-semibold text-warning-strong">
             <FlaskConical className="size-3.5" aria-hidden />
@@ -212,7 +213,8 @@ export function AppShell() {
             <span className="truncate">{leaveDemo.isError ? leaveDemo.error.message : `Back to ${home}`}</span>
           </Button>
         )}
-        <div className="ml-auto shrink-0">
+        <div className="ml-auto flex shrink-0 items-center gap-1">
+          <LanguagePicker />
           <UserMenu />
         </div>
       </header>

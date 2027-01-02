@@ -20,6 +20,8 @@ from app.agents.business_intelligence import WAITING
 from app.agents.registry import REGISTRY
 from app.core.errors import AppError
 from app.database.models import AgentTask, AssistantRequest, AutopilotRun, User
+from app.orchestrator import language as languages
+from app.orchestrator.language import Language
 from app.services import ai_service, audit_service
 from app.services.ai_types import AiError, Tool, ToolCall, ToolResult
 from app.services.agent_service import allowed_to, run_task
@@ -231,40 +233,48 @@ def _opening(db: Session, request: AssistantRequest) -> str:
     }, ensure_ascii=False)
 
 
-def correct_approval(answer: str, tasks: list[AgentTask]) -> str:
+def correct_approval(answer: str, tasks: list[AgentTask], language: Language = "en") -> str:
     """The model sometimes writes that no approval is needed when an agent counted some waiting."""
     waiting = max((int(figure["value"] or 0) for task in tasks if task.result
                    for figure in task.result["figures"] if figure["label"] == WAITING), default=0)
     if not waiting:
         return answer
+    if language in languages.WAITING:
+        line = languages.WAITING[language].format(n=waiting)
+        return re.sub(r"(?m)^(\W*Approval\W*:\W*)(.*)$",
+                      lambda found: found[0] if str(waiting) in found[2] else found[1] + line, answer)
     line = f"{waiting} {'item is' if waiting == 1 else 'items are'} waiting for a decision on the " \
            "Approvals page."
     return re.sub(r"(?im)^(\W*Approval\W*:\W*)(none|nothing|no approval)\b.*$",
                   lambda found: found[1] + line, answer)
 
 
-def _answer(db: Session, user: User, request: AssistantRequest) -> str:
+def _answer(db: Session, user: User, request: AssistantRequest, language: Language) -> str:
     organisation = user.organisation
     system = SYSTEM.format(
         organisation=organisation.name, currency=organisation.currency,
         today=local_today(organisation).isoformat(), name=user.full_name, role=user.role.name,
-    )
+    ) + languages.note(language)
     chat = ai_service.Conversation(system, tools_for(user))
     answer = converse(db, request, chat, _opening(db, request),
                       lambda call: run_tool(db, user, request, call), MAX_ROUNDS, MAX_TASKS)
-    return correct_approval(answer, tasks_of(db, request))
+    return correct_approval(answer, tasks_of(db, request), languages.of(answer))
 
 
 def handle(
     open_session: Callable[[], AbstractContextManager[Session]], request_id: int,
-    answer: Callable[[Session, User, AssistantRequest], str] | None = None,
+    answer: Callable[[Session, User, AssistantRequest, Language], str] | None = None,
+    language: Language = "en",
 ) -> None:
-    """Runs in the background after the request is accepted. The solver passes its own way to answer."""
+    """Runs in the background after the request is accepted. The solver passes its own way to answer.
+
+    `language` is the one chosen for the page. Writing in another script comes first."""
     with open_session() as db:
         request = db.get(AssistantRequest, request_id)
         user = db.get(User, request.user_id)
         try:
-            request.answer = (answer or _answer)(db, user, request)
+            request.answer = (answer or _answer)(
+                db, user, request, languages.of(request.question, language))
             request.status = "completed"
         except Exception as exc:
             db.rollback()

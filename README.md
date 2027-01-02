@@ -4,12 +4,13 @@
 
 Nine agents watch your stock, money and customers. You make every decision.
 
-**Try it: https://business-os-ri50.onrender.com** (choose **Explore Business OS**, no sign-up; the first visit can take a
-minute to wake). Slides: [Business-OS.pptx](Business-OS.pptx).
+**Try it: https://business-os-iota-mocha.vercel.app** (choose **Explore Business OS**, no sign-up).
+Slides: [Business-OS.pptx](Business-OS.pptx).
 
 Sign-in, the overview, analytics and all nine agents work on real records. With a Gemini or Claude API
 key, BIZIQ answers typed questions and follow-ups, plans workflows from a sentence, and **Autopilot** looks
-into new warnings by itself and prepares what to do. People approve everything. Voice is not built.
+into new warnings by itself and prepares what to do. People approve everything. You can type, speak, or email a problem, in
+English, Tamil or Hindi, and hear the answer.
 
 **Files** keeps papers up to 30 MB each, 200 MB for each business. The agents don't read them.
 
@@ -20,6 +21,17 @@ To present it, see [DEMO.md](DEMO.md). To put it online, see [DEPLOY.md](DEPLOY.
 
 **Explore Business OS** on the welcome page opens Nexora Retail, a made-up shop. Each visitor gets a
 separate copy, marked DEMO, which is deleted after 24 hours. It never touches other organisations.
+
+## Voice, Tamil and Hindi
+
+- Choose **English / தமிழ் / हिन्दी** at the top of any page. The choice stays on that browser.
+- The agents answer in the language someone writes or speaks, also in an emailed problem. Messages to customers and
+  suppliers stay in English.
+- Speech becomes text in the browser (Chrome, Edge, Safari). Answers use the device's voice. If it has none for the
+  language, `POST /api/assistant/speech` makes one with Gemini, when Gemini is the chosen provider.
+- Pages are translated from `frontend/src/i18n/ta.json` and `hi.json`. After changing text, run
+  `backend/scripts/translate_site.py`. It adds what is new and keeps corrections made by hand. The translations were made
+  with AI, so ask someone who speaks the language to read them.
 
 ## First-time setup
 
@@ -288,7 +300,7 @@ See `backend/.env.example`. `backend/.env` holds the database password; do not c
 1. **Foundation** (done)
 2. **Nine specialised agents** (done)
 3. **Central Orchestrator** (done: questions, workflow plans, collaboration)
-4. BIZIQ assistant (typed questions, follow-ups and Autopilot done; voice not built)
+4. BIZIQ assistant (typed questions, follow-ups and Autopilot done; voice, Tamil and Hindi done)
 5. **Multi-agent workflows** (done; six ready-made, or build your own)
 6. **Workflow Studio, approvals, analytics, simulator, weekly report, audit history** (done)
-7. Testing and polish; not deployed yet
+7. Testing and polish; deployed on Vercel and Render

@@ -1,7 +1,8 @@
+import { locale } from '@/i18n/language'
 import type { Value, ValueFormat } from '@/types/api'
 
 export function formatMoney(value: number | string, currency: string, whole = false) {
-  return new Intl.NumberFormat(undefined, {
+  return new Intl.NumberFormat(locale(), {
     style: 'currency',
     currency,
     ...(whole && { maximumFractionDigits: 0 }),
@@ -9,7 +10,7 @@ export function formatMoney(value: number | string, currency: string, whole = fa
 }
 
 export function formatMoneyShort(value: number, currency: string) {
-  return new Intl.NumberFormat(undefined, {
+  return new Intl.NumberFormat(locale(), {
     style: 'currency',
     currency,
     notation: 'compact',
@@ -18,7 +19,7 @@ export function formatMoneyShort(value: number, currency: string) {
 }
 
 export function formatNumber(value: number | string) {
-  return new Intl.NumberFormat().format(Number(value))
+  return new Intl.NumberFormat(locale()).format(Number(value))
 }
 
 /** Formats a calendar date (YYYY-MM-DD) without shifting it between time zones. */
@@ -26,13 +27,13 @@ export function formatDate(
   value: string,
   options: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', year: 'numeric' },
 ) {
-  return new Intl.DateTimeFormat(undefined, { ...options, timeZone: 'UTC' }).format(
+  return new Intl.DateTimeFormat(locale(), { ...options, timeZone: 'UTC' }).format(
     new Date(`${value}T00:00:00Z`),
   )
 }
 
 export function formatTimestamp(value: string, timeZone: string) {
-  return new Intl.DateTimeFormat(undefined, {
+  return new Intl.DateTimeFormat(locale(), {
     dateStyle: 'medium',
     timeStyle: 'short',
     timeZone,
@@ -57,10 +58,10 @@ export function formatValue(value: Value | undefined, format: ValueFormat, curre
 export function formatWhen(value: string, timeZone: string) {
   const day = (date: Date) => new Intl.DateTimeFormat('en-CA', { timeZone }).format(date)
   const when = new Date(value)
-  const time = new Intl.DateTimeFormat(undefined, { timeStyle: 'short', timeZone }).format(when)
+  const time = new Intl.DateTimeFormat(locale(), { timeStyle: 'short', timeZone }).format(when)
   const away = Math.round((Date.parse(day(when)) - Date.parse(day(new Date()))) / 86_400_000)
   const name =
     { [-1]: 'Yesterday', 0: 'Today', 1: 'Tomorrow' }[away] ??
-    new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short', timeZone }).format(when)
+    new Intl.DateTimeFormat(locale(), { weekday: 'short', day: 'numeric', month: 'short', timeZone }).format(when)
   return `${name}, ${time}`
 }

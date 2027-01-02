@@ -1,3 +1,4 @@
+import { language } from '@/i18n/language'
 import type {
   ActivityPage,
   Agent,
@@ -135,7 +136,8 @@ export const api = {
   sendReply: (id: number) => request<AssistantRequest>(`/assistant/requests/${id}/reply`, { method: 'POST' }),
   clearQuestions: () => request<void>('/assistant/requests', { method: 'DELETE' }),
   ask: (body: { question: string; follows_id?: number; solve?: boolean }) =>
-    request<AssistantRequest>('/assistant/requests', { method: 'POST', body }),
+    request<AssistantRequest>('/assistant/requests', { method: 'POST', body: { ...body, language: language() } }),
+  speech: (text: string) => request<Blob>('/assistant/speech', { method: 'POST', body: { text } }),
   readPhoto: (body: { kind: 'image/jpeg'; data: string }) =>
     request<{ text: string }>('/assistant/photo', { method: 'POST', body }),
   readDocument: (text: string) =>

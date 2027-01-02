@@ -4,6 +4,7 @@ import { useId, useState } from 'react'
 import { Link } from 'react-router'
 import { AgentIcon } from '@/components/shared/AgentIcon'
 import { Button } from '@/components/ui/button'
+import { t } from '@/i18n/translate'
 import { useAskBiziq } from '@/hooks/useAskBiziq'
 import { useOpenDemo } from '@/hooks/useSession'
 import { api } from '@/services/api'
@@ -11,6 +12,7 @@ import { BiziqIcon } from './BiziqIcon'
 import { DISCLOSURE } from './disclosure'
 import { EmailProblem } from './EmailProblem'
 import { PhotoInput } from './PhotoInput'
+import { VoiceInput } from './VoiceInput'
 
 const EXAMPLES = [
   'My supplier is late and customers are complaining',
@@ -54,7 +56,7 @@ export function SolveBox({ hasRecords }: { hasRecords: boolean }) {
       <div className="min-w-0 flex-1">
       <div className="flex items-start gap-4">
         <BiziqIcon follow mood={ask.isPending ? 'thinking' : 'idle'} className="size-12 text-primary" />
-        <div>
+        <div className="min-w-0">
           <h2 id={`${id}-title`} className="font-display text-[1.75rem] leading-tight font-semibold">
             <label htmlFor={id}>What problem are you facing today?</label>
           </h2>
@@ -84,12 +86,16 @@ export function SolveBox({ hasRecords }: { hasRecords: boolean }) {
           placeholder="For example: my supplier is late and customers are complaining"
           className="block w-full resize-y rounded-md border border-input bg-card px-3 py-2.5 text-[1rem]"
         />
+        <VoiceInput
+          disabled={ask.isPending}
+          onHeard={(text) => setProblem((typed) => [typed.trim(), text].filter(Boolean).join(' ').slice(0, 2000))}
+        />
         <ul aria-label="Example problems" className="mt-3 flex flex-wrap gap-2">
           {EXAMPLES.map((example) => (
             <li key={example}>
               <button
                 type="button"
-                onClick={() => setProblem(example)}
+                onClick={() => setProblem(t(example))}
                 className="rounded-md border px-3 py-1.5 text-left text-sm hover:bg-muted"
               >
                 {example}

@@ -3,7 +3,7 @@ from contextlib import AbstractContextManager
 from datetime import datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, BackgroundTasks, Depends
+from fastapi import APIRouter, BackgroundTasks, Depends, Response
 from pydantic import Base64Bytes, BaseModel, ConfigDict, EmailStr, Field, StringConstraints
 from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session, sessionmaker
@@ -20,7 +20,8 @@ from app.core.security import LoginThrottle
 from app.database.connection import get_engine
 from app.database.models import AgentTask, Approval, AssistantRequest, User
 from app.orchestrator import coordinator, document, photo, solver
-from app.services import ai_service, approval_service, inbox_service
+from app.orchestrator.language import Language
+from app.services import ai_service, approval_service, inbox_service, speech_service
 from app.services.impact_service import Worth, at_stake
 
 router = APIRouter(prefix="/api/assistant", tags=["Assistant"])
@@ -36,6 +37,7 @@ class Question(BaseModel):
     question: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=2000)]
     follows_id: int | None = None  # one of your own answered questions
     solve: bool = False  # a problem: BIZIQ also sends what agents prepare to Approvals
+    language: Language = "en"  # the one chosen for the page
 
 
 class PhotoIn(BaseModel):
@@ -59,6 +61,11 @@ class PhotoText(BaseModel):
     text: str
 
 
+class SpeechIn(BaseModel):
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=speech_service.MAX_TEXT)]
+
+
+voice_throttle = LoginThrottle(limit=40, window_seconds=3600)
 photo_throttle = LoginThrottle(limit=30, window_seconds=3600)  # photos and PDFs read, not failures
 
 
@@ -167,6 +174,19 @@ def read_document(body: DocumentIn, user: Asker) -> PhotoText:
     return PhotoText(text=document.read(body.text))
 
 
+@router.post("/speech")
+def read_aloud(body: SpeechIn, user: Asker) -> Response:
+    """The text as sound, for a device without a voice in that language. Nothing is stored."""
+    connection = ai_service.status_for(user.organisation)
+    if not connection.can_solve or connection.provider != "Gemini":  # only the company the page names
+        raise speech_service.unavailable()
+    if voice_throttle.blocked(str(user.id)):
+        raise AppError(429, "too_much_speech", "That's a lot of listening in one hour. You can read the answer instead.")
+    voice_throttle.fail(str(user.id))
+    return Response(speech_service.speak(body.text), media_type="application/octet-stream",
+                    headers={"Cache-Control": "no-store"})
+
+
 def allow_reading(user: User) -> None:
     """Photos and documents share one limit, as both use the AI quota."""
     connection = ai_service.status_for(user.organisation)
@@ -207,7 +227,7 @@ def ask(
     db.commit()
     found = describe(db, user, request)
     start_work(background, coordinator.handle, open_session, request.id,
-                        solver.answer if body.solve else None)
+               solver.answer if body.solve else None, body.language)
     return found
 
 

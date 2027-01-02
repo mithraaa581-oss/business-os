@@ -34,7 +34,7 @@ from app.core.config import Settings
 from app.core.errors import AppError
 from app.core.permissions import AGENTS_RUN
 from app.database.models import Approval, AssistantRequest, AuditLog, EmailSender, Organisation, User
-from app.orchestrator import coordinator, solver
+from app.orchestrator import coordinator, language, solver
 from app.services import ai_service, audit_service, email_service
 from app.services.dashboard_service import has_records
 
@@ -383,7 +383,9 @@ def sections(db: Session, request: AssistantRequest, attachments: bool) -> list[
                       + ["Nothing goes to a customer or supplier until you approve it."]))
     if attachments:
         found.append(("Your attachment", ["Attachments aren't read. Use Add a photo on the Overview page."]))
-    return [(title, lines) for title, lines in found if lines]
+    # Headings follow the language the person wrote in, or was answered in.
+    spoken = language.of(request.answer or "", language.of(request.question))
+    return [(language.heading(title, spoken), lines) for title, lines in found if lines]
 
 
 def compose(settings: Settings, user: User, parts: list[tuple[str, list[str]]],

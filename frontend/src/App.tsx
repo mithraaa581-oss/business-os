@@ -1,6 +1,7 @@
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router'
 import { AppShell } from '@/components/layout/AppShell'
 import { ErrorPanel } from '@/components/shared/ErrorPanel'
+import { useLanguage } from '@/i18n/language'
 import { useSignedOutView } from '@/hooks/useSignedOutView'
 import { hasAccountHere, useSessionQuery } from '@/hooks/useSession'
 import { AgentDetails } from '@/pages/AgentDetails'
@@ -47,6 +48,7 @@ function SignedInWelcome() {
 }
 
 export function App() {
+  useLanguage() // dates and numbers are written again when it changes
   const session = useSessionQuery()
   const view = useSignedOutView()
   if (session.isPending) {

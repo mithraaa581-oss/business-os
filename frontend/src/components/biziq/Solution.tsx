@@ -29,7 +29,7 @@ export function AgentPlan({ request }: { request: AssistantRequest }) {
               <AgentIcon agent={step.agent} tile />
               <span className="min-w-0 flex-1">
                 <span className="block font-medium">{step.name}</span>
-                <span className="block text-sm break-words text-muted-foreground">{step.why}</span>
+                <span translate="no" className="block text-sm break-words text-muted-foreground">{step.why}</span>
               </span>
               <span
                 className={`flex shrink-0 items-center gap-1.5 text-sm font-medium ${
@@ -65,7 +65,7 @@ function Decide({ action }: { action: SolveAction }) {
       {action.body && (
         <details className="mb-3 text-sm">
           <summary className="cursor-pointer font-medium text-primary-strong">Read the message</summary>
-          <p className="mt-2 max-w-prose rounded-md border px-3 py-2 break-words whitespace-pre-wrap">{action.body}</p>
+          <p className="mt-2 max-w-prose rounded-md border px-3 py-2 break-words whitespace-pre-wrap" translate="no">{action.body}</p>
         </details>
       )}
       <div className="flex flex-wrap gap-2">
@@ -158,7 +158,7 @@ export function PreparedForYou({ request }: { request: AssistantRequest }) {
               <span className="font-medium break-words">{action.title}</span>
               <span className="text-sm text-muted-foreground">{STATUS[action.status]}</span>
             </div>
-            <p className="mt-1 max-w-prose text-sm break-words">{action.reason}</p>
+            <p translate="no" className="mt-1 max-w-prose text-sm break-words">{action.reason}</p>
             {action.already_there && (
               <p className="mt-1 text-sm text-muted-foreground">This was already on the Approvals page.</p>
             )}

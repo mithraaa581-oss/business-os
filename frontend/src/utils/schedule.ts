@@ -1,8 +1,9 @@
+import { locale } from '@/i18n/language'
 import type { Schedule } from '@/types/api'
 
 /** Monday first, matching the backend. 1 January 2024 was a Monday. */
 const weekday = (day: number, style: 'long' | 'short' | 'narrow') =>
-  new Intl.DateTimeFormat(undefined, { weekday: style, timeZone: 'UTC' }).format(
+  new Intl.DateTimeFormat(locale(), { weekday: style, timeZone: 'UTC' }).format(
     new Date(Date.UTC(2024, 0, 1 + day)),
   )
 
@@ -18,7 +19,7 @@ export function ordinal(day: number) {
 }
 
 function formatClock(at: string) {
-  return new Intl.DateTimeFormat(undefined, { timeStyle: 'short', timeZone: 'UTC' }).format(
+  return new Intl.DateTimeFormat(locale(), { timeStyle: 'short', timeZone: 'UTC' }).format(
     new Date(`2024-01-01T${at}:00Z`),
   )
 }

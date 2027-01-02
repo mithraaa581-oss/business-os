@@ -79,7 +79,7 @@ export function BiziqLauncher() {
           aria-label="BIZIQ"
           className="z-40 flex max-h-(--radix-popover-content-available-height) w-[min(23rem,calc(100vw-2rem))] flex-col overflow-y-auto rounded-xl border bg-card shadow-[0_12px_40px_rgb(23_32_51/0.2)]"
         >
-          <header className="flex items-center gap-3 px-4 pt-4 pb-3">
+          <header className="flex shrink-0 items-center gap-3 px-4 pt-4 pb-3">
             <BiziqIcon mood={count ? 'attentive' : 'idle'} className="size-8 text-primary" />
             <h2 className="flex-1 text-lg font-semibold">{talking ? 'BIZIQ' : greeting}</h2>
             {talking && !chat.busy && (
@@ -93,7 +93,7 @@ export function BiziqLauncher() {
             </Popover.Close>
           </header>
           {!talking && count > 0 && (
-            <ul className="border-t py-1.5">
+            <ul className="min-h-24 overflow-y-auto border-t py-1.5">
               {toDecide.length > 0 && (
                 <Row
                   to="/approvals"
@@ -133,7 +133,7 @@ export function BiziqLauncher() {
             </ul>
           )}
           {!talking && (
-            <ul className="border-t py-1.5">
+            <ul className="shrink-0 border-t py-1.5">
               <Row
                 to="/guide"
                 onOpen={close}

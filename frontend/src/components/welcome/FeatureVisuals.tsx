@@ -1,3 +1,4 @@
+import { Mic, Volume2 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { AgentIcon } from '@/components/shared/AgentIcon'
 
@@ -67,6 +68,33 @@ export function InsightVisual() {
           </div>
         ))}
       </dl>
+    </Frame>
+  )
+}
+
+const SAID = [
+  ['ta', 'சப்ளையர் தாமதம், கஸ்டமர்கள் புகார் செய்கிறார்கள்'],
+  ['hi', 'सप्लायर देर कर रहा है, ग्राहक शिकायत कर रहे हैं'],
+  ['en', 'My supplier is late and customers are complaining'],
+] as const
+
+/** One problem, said in three languages, reaching the same agents. */
+export function VoiceVisual() {
+  return (
+    <Frame>
+      <div className="flex items-center gap-4">
+        <span className="grid size-12 shrink-0 place-items-center rounded-full bg-primary text-white"><Mic aria-hidden className="size-5" /></span>
+        <p className="font-display text-2xl font-semibold">Say it your way</p>
+      </div>
+      <ul className="mt-5 space-y-3">
+        {SAID.map(([language, words]) => (
+          <li key={language} lang={language} translate="no" className="w-fit max-w-full rounded-xl rounded-bl-sm bg-primary-soft px-4 py-2.5">{words}</li>
+        ))}
+      </ul>
+      <p className="mt-5 flex items-center gap-3 border-t pt-4 font-medium">
+        <Volume2 aria-hidden className="size-5 shrink-0 text-primary-strong" />
+        The same agents, and an answer in your language
+      </p>
     </Frame>
   )
 }

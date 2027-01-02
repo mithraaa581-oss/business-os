@@ -8,16 +8,19 @@ import { DISCLOSURE } from '@/components/biziq/disclosure'
 import { AgentPlan, PreparedForYou, ReplyStatus } from '@/components/biziq/Solution'
 import { AgentIcon } from '@/components/shared/AgentIcon'
 import { ErrorPanel } from '@/components/shared/ErrorPanel'
+import { Listen } from '@/components/shared/Listen'
 import { Panel } from '@/components/shared/Panel'
 import { Button } from '@/components/ui/button'
 import { TextAreaField } from '@/components/ui/field'
 import { Skeleton } from '@/components/ui/skeleton'
+import { t } from '@/i18n/translate'
 import { useAskBiziq } from '@/hooks/useAskBiziq'
 import { useEmailWatch } from '@/hooks/useEmailWatch'
 import { useSession } from '@/hooks/useSession'
 import { api } from '@/services/api'
 import type { AiStatus, AssistantRequest } from '@/types/api'
 import { formatTimestamp } from '@/utils/format'
+import { spokenPart } from '@/utils/speak'
 
 const EXAMPLES = [
   'What should I prioritise today?',
@@ -116,7 +119,7 @@ function parts(answer: string) {
 
 function Answer({ text }: { text: string }) {
   const found = parts(text)
-  if (!found) return <p className="mt-3 max-w-prose leading-relaxed break-words whitespace-pre-wrap">{text}</p>
+  if (!found) return <p translate="no" className="mt-3 max-w-prose leading-relaxed break-words whitespace-pre-wrap">{text}</p>
   return (
     <dl className="mt-4 max-w-3xl space-y-4">
       {found.map(({ part, lines }, i) => {
@@ -124,7 +127,7 @@ function Answer({ text }: { text: string }) {
         return (
           <div key={i} className={part === 'Action' ? 'rounded-lg bg-primary-soft px-4 py-3' : undefined}>
             <dt className="text-sm font-semibold text-muted-foreground">{PARTS[part]}</dt>
-            <dd className={part === 'Finding' ? 'mt-0.5 text-lg leading-snug font-semibold' : 'mt-0.5 leading-relaxed break-words'}>
+            <dd translate="no" className={part === 'Finding' ? 'mt-0.5 text-lg leading-snug font-semibold' : 'mt-0.5 leading-relaxed break-words'}>
               {bullets ? (
                 <ul className="list-disc space-y-1 pl-5">{lines.map((line) => <li key={line}>{line.slice(2)}</li>)}</ul>
               ) : (
@@ -199,7 +202,7 @@ function FollowUp({ request }: { request: AssistantRequest }) {
       <ul aria-label="Suggested follow-ups" className="mt-3 flex flex-wrap gap-2">
         {NEXT.map((text) => (
           <li key={text}>
-            <button type="button" disabled={ask.isPending} onClick={() => send(text)} className="rounded-md border px-3 py-1.5 text-sm hover:bg-muted">
+            <button type="button" disabled={ask.isPending} onClick={() => send(t(text))} className="rounded-md border px-3 py-1.5 text-sm hover:bg-muted">
               {text}
             </button>
           </li>
@@ -243,14 +246,14 @@ function Conversation({ request }: { request: AssistantRequest }) {
             {request.earlier.map((item, i) => (
               <span key={item.id}>
                 {i > 0 && ', then '}
-                <Link to={`/assistant?question=${item.id}`} className="font-medium text-primary-strong hover:underline">
+                <Link to={`/assistant?question=${item.id}`} className="font-medium text-primary-strong hover:underline" translate="no">
                   {item.question.length > 60 ? `${item.question.slice(0, 60)}…` : item.question}
                 </Link>
               </span>
             ))}
           </p>
         )}
-        <h2 className="max-w-prose text-lg font-semibold whitespace-pre-wrap">{request.question}</h2>
+        <h2 translate="no" className="max-w-prose text-lg font-semibold whitespace-pre-wrap">{request.question}</h2>
         {running && (
           <p role="status" className="mt-3 text-muted-foreground">
             {request.solve && !request.plan.length
@@ -260,6 +263,11 @@ function Conversation({ request }: { request: AssistantRequest }) {
         )}
         {request.solve && <AgentPlan request={request} />}
         {request.answer && <Answer text={request.answer} />}
+        {request.answer && (
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <Listen id={`answer-${request.id}`} text={spokenPart(request.answer)} label="Listen to the answer" />
+          </div>
+        )}
         {request.solve && <PreparedForYou request={request} />}
         {request.reply && <ReplyStatus request={request} />}
         {request.error && <p className="mt-3 text-critical">{request.error}</p>}
@@ -424,7 +432,7 @@ export function Assistant() {
                 <li key={example}>
                   <button
                     type="button"
-                    onClick={() => setQuestion(example)}
+                    onClick={() => setQuestion(t(example))}
                     className="rounded-md border px-3 py-1.5 text-left text-sm hover:bg-muted"
                   >
                     {example}
@@ -474,7 +482,7 @@ export function Assistant() {
                   onClick={() => setParams({ question: String(item.id) })}
                   className="grid w-full gap-x-6 gap-y-0.5 px-5 py-3 text-left hover:bg-background aria-[current]:bg-primary-soft sm:grid-cols-[1fr_auto]"
                 >
-                  <span className="line-clamp-2 font-medium">{item.question}</span>
+                  <span translate="no" className="line-clamp-2 font-medium">{item.question}</span>
                   <span className="text-sm text-muted-foreground">
                     {formatTimestamp(item.created_at, timezone)}
                   </span>

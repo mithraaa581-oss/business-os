@@ -33,6 +33,8 @@ export function Backdrop({ className }: { className?: string }) {
         className,
       )}
     >
+      <span className="aurora aurora-gold opacity-45!" />
+      <span className="aurora aurora-sage opacity-45!" />
       <svg
         viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
         preserveAspectRatio="xMaxYMin slice"

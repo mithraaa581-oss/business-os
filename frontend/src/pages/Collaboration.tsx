@@ -9,6 +9,7 @@ import { ErrorPanel } from '@/components/shared/ErrorPanel'
 import { Panel } from '@/components/shared/Panel'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { locale } from '@/i18n/language'
 import { useSession } from '@/hooks/useSession'
 import { api } from '@/services/api'
 import type { Collaboration as Run, CollaborationStep, PlannedStep, Playbook } from '@/types/api'
@@ -124,7 +125,7 @@ function StepList({ steps, statuses, timezone }: { steps: CollaborationStep[]; s
                 <StatusLine status={statuses[i]!} time={shown ? took(step) : undefined} />
                 {shown && step.started_at && (
                   <span className="text-sm text-muted-foreground">
-                    {new Intl.DateTimeFormat(undefined, { timeStyle: 'medium', timeZone: timezone }).format(new Date(step.started_at))}
+                    {new Intl.DateTimeFormat(locale(), { timeStyle: 'medium', timeZone: timezone }).format(new Date(step.started_at))}
                   </span>
                 )}
               </span>

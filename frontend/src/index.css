@@ -1,6 +1,9 @@
 @import 'tailwindcss';
 @import '@fontsource-variable/inter/opsz.css';
 @import '@fontsource-variable/cormorant-garamond/wght.css';
+/* Only downloaded when Tamil or Hindi letters are on the page. */
+@import '@fontsource-variable/noto-serif-tamil/wght.css';
+@import '@fontsource-variable/noto-serif-devanagari/wght.css';
 
 /* Design tokens. `static` keeps tokens that are only referenced from inline styles. */
 @theme static {
@@ -290,5 +293,131 @@
   18%,
   to {
     stroke-dashoffset: -101;
+  }
+}
+
+/* Slow light behind the home page, sign-in and the top of each page. */
+.aurora {
+  position: absolute;
+  width: 46rem;
+  max-width: 110%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  opacity: 0.6;
+  animation: aurora 26s ease-in-out infinite alternate;
+  will-change: transform;
+}
+.aurora-gold {
+  top: -32%;
+  right: -6%;
+  background: radial-gradient(closest-side, rgb(198 168 121 / 0.42), transparent);
+}
+.aurora-blue {
+  bottom: -38%;
+  left: 22%;
+  background: radial-gradient(closest-side, rgb(150 184 212 / 0.55), transparent);
+  animation-duration: 34s;
+  animation-delay: -12s;
+}
+.aurora-sage {
+  top: 4%;
+  left: -20%;
+  background: radial-gradient(closest-side, rgb(168 185 165 / 0.42), transparent);
+  animation-duration: 30s;
+  animation-delay: -20s;
+}
+/* Fainter behind words, so nothing competes with reading. */
+.living-threads {
+  opacity: 0.4;
+}
+@media (min-width: 64rem) {
+  .welcome-hero .living-threads {
+    opacity: 1;
+    mask-image: linear-gradient(to right, rgb(0 0 0 / 0.3) 42%, black 56%);
+  }
+}
+@keyframes aurora {
+  from {
+    transform: translate(-6%, -4%) scale(0.92);
+  }
+  to {
+    transform: translate(10%, 9%) scale(1.14);
+  }
+}
+
+/* Rings that spread from the microphone while it listens. */
+.voice-ring::before,
+.voice-ring::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: 2px solid var(--color-critical);
+  animation: voice-ring 1.8s ease-out infinite;
+}
+.voice-ring::after {
+  animation-delay: 0.9s;
+}
+@keyframes voice-ring {
+  from {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  to {
+    transform: scale(1.7);
+    opacity: 0;
+  }
+}
+
+/* Tamil and Hindi letters are wider and taller, with signs above and below the line. */
+html:is([lang='ta'], [lang='hi']) {
+  --font-sans: 'Inter Variable', 'Noto Sans Tamil', 'Noto Sans Devanagari', 'Nirmala UI', 'Tamil Sangam MN', 'Kohinoor Devanagari', system-ui, sans-serif;
+  --font-display: 'Cormorant Garamond Variable', 'Noto Serif Tamil Variable', 'Noto Serif Devanagari Variable', 'Nirmala UI', Georgia, serif;
+}
+html:is([lang='ta'], [lang='hi']) :is(h1, h2, h3, .font-display) {
+  line-height: 1.3 !important;
+  letter-spacing: 0 !important;
+  overflow-wrap: anywhere;
+}
+html:is([lang='ta'], [lang='hi']) :is(.page-title, .headline) {
+  font-size: 1.75rem !important;
+}
+html:is([lang='ta'], [lang='hi']) .welcome-title {
+  font-size: clamp(2rem, 8.5vw, 3.25rem) !important;
+  white-space: normal;
+}
+html:is([lang='ta'], [lang='hi']) .welcome-heading {
+  font-size: clamp(1.3rem, 5.6vw, 2.5rem) !important;
+}
+/* Long words wrap instead of running off a phone, in buttons too. */
+html:is([lang='ta'], [lang='hi']) main :is(p, li, dt, dd, span, label, td, th, a, button) {
+  overflow-wrap: break-word;
+}
+html:is([lang='ta'], [lang='hi']) :is(main, aside, #menu, [role='dialog']) :is(a, button).whitespace-nowrap {
+  height: auto;
+  min-height: 2.25rem;
+  padding-block: 0.4rem;
+  line-height: 1.35;
+  white-space: normal;
+}
+html:is([lang='ta'], [lang='hi']) .h-13.whitespace-nowrap {
+  min-height: 3.25rem !important;
+}
+html:is([lang='ta'], [lang='hi']) .logo {
+  line-height: 1 !important;
+  overflow-wrap: normal;
+}
+html:is([lang='ta'], [lang='hi']) .header-create {
+  display: none;
+}
+@media (max-width: 40rem) {
+  html:is([lang='ta'], [lang='hi']) main :is(td, th) {
+    overflow-wrap: anywhere;
+  }
+  html:is([lang='ta'], [lang='hi']) body :is(a, button).whitespace-nowrap {
+    height: auto;
+    min-height: 2.5rem;
+    padding-block: 0.35rem;
+    white-space: normal;
   }
 }

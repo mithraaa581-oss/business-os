@@ -26,6 +26,11 @@ const PARTS: [title: string, lines: string[]][] = [
     'On a free plan, the provider may review and use what it receives, so leave out personal or confidential details.',
     'A photo you add, or the words in a PDF you add to a problem, are sent to the AI provider to be read. Business OS does not keep them.',
   ]],
+  ['Your voice and language', [
+    'When you press a microphone, your browser turns what you say into text. Some browsers do that on the device, and others send the sound to their maker, such as Google for Chrome. Business OS receives only the text.',
+    "Answers are read by your device's own voice. If it has none for your language, the words are sent to Google to be turned into sound. Business OS does not keep the sound.",
+    'Pages are translated with a list kept in Business OS. It was made with the help of AI, so if something is unclear, the English version is the one that counts.',
+  ]],
   ['Problems you email', [
     'If you email a problem, Business OS reads that message, saves its text as your problem and replies to the address it came from. Emails pass through Google Gmail.',
   ]],

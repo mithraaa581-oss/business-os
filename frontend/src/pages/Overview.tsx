@@ -13,8 +13,11 @@ import { buttonVariants } from '@/components/ui/button'
 import { WelcomeCard } from '@/components/guide/WelcomeCard'
 import { UpcomingRuns } from '@/components/dashboard/UpcomingRuns'
 import { QuickSignInCard } from '@/components/shared/QuickSignInCard'
+import { Listen } from '@/components/shared/Listen'
 import { ErrorPanel } from '@/components/shared/ErrorPanel'
 import { Skeleton } from '@/components/ui/skeleton'
+import { t } from '@/i18n/translate'
+import { useAttention } from '@/hooks/useAttention'
 import { useSession } from '@/hooks/useSession'
 import { api } from '@/services/api'
 import type { Alert } from '@/types/api'
@@ -28,9 +31,20 @@ function headline(alerts: Alert[]) {
   return 'Nothing needs your attention today'
 }
 
+/** The morning in a few sentences, to hear while opening the shop. */
+function aloud(alerts: Alert[], waiting: number) {
+  const open = alerts.filter((alert) => !alert.review)
+  return [
+    headline(alerts),
+    waiting && `${plural(waiting, 'request')} waiting for your decision`,
+    ...open.slice(0, 3).flatMap((alert) => [alert.title, alert.next_step]),
+  ].filter((line) => line !== 0).map((line) => t(line).replace(/[.।]?$/, '.')).join(' ').slice(0, 480)
+}
+
 export function Overview() {
   const { organisation, permissions } = useSession()
   const { currency, timezone } = organisation
+  const waiting = useAttention().toDecide.length
   const dashboard = useQuery({
     queryKey: ['dashboard'],
     queryFn: api.dashboard,
@@ -76,15 +90,20 @@ export function Overview() {
       <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4 border-b pb-6">
         <div>
           <p className="text-muted-foreground">{date}</p>
-          <h1 className="mt-1 text-[2.125rem] leading-[1.1] font-semibold tracking-[-0.015em] sm:text-[2.75rem]">
+          <h1 className="headline mt-1 text-[2.125rem] leading-[1.1] font-semibold tracking-[-0.015em] sm:text-[2.75rem]">
             {has_records ? headline(alerts) : `${organisation.name} has no records yet`}
           </h1>
         </div>
-        {has_records && permissions.includes('agents.run') && permissions.includes('finance.view') && (
-          <Link to="/collaboration" className={buttonVariants({ variant: 'outline' })}>
-            See agents work together
-          </Link>
-        )}
+        <div className="flex flex-wrap items-center gap-3">
+          {has_records && permissions.includes('agents.run') && (
+            <Listen id="briefing" size="default" label="Hear today's briefing" text={aloud(alerts, waiting)} />
+          )}
+          {has_records && permissions.includes('agents.run') && permissions.includes('finance.view') && (
+            <Link to="/collaboration" className={buttonVariants({ variant: 'outline' })}>
+              See agents work together
+            </Link>
+          )}
+        </div>
       </header>
       <QuickSignInCard />
       {permissions.includes('agents.run') && <SolveBox hasRecords={has_records} />}

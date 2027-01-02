@@ -1,10 +1,13 @@
+import { Mic } from 'lucide-react'
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { AgentIcon } from '@/components/shared/AgentIcon'
+import { LanguageButtons, LanguagePicker } from '@/components/shared/LanguagePicker'
+import { LivingBackground } from '@/components/shared/LivingBackground'
 import { Logo } from '@/components/shared/Logo'
 import { buttonVariants } from '@/components/ui/button'
 import { AgentConstellation } from '@/components/welcome/AgentConstellation'
-import { ConnectedVisual, ControlVisual, InsightVisual } from '@/components/welcome/FeatureVisuals'
+import { ConnectedVisual, ControlVisual, InsightVisual, VoiceVisual } from '@/components/welcome/FeatureVisuals'
 import { useCreateOrganisation, useSessionQuery, useSignIn } from '@/hooks/useSession'
 import { api } from '@/services/api'
 import { cn } from '@/utils/cn'
@@ -49,6 +52,13 @@ const FEATURES = [
     ],
   },
   {
+    visual: <VoiceVisual />,
+    points: [
+      ['Speak in English, Tamil or Hindi', 'Press the microphone and say what is wrong. The agents understand it, and answer in the same language.'],
+      ['Hear the answer', 'BIZIQ reads out what it found and what to do first, so you can keep working with your hands.'],
+    ],
+  },
+  {
     visual: <ControlVisual />,
     points: [
       ['Automated repetitive processes', 'Put routine checks on a schedule and find the results waiting for you.'],
@@ -58,7 +68,7 @@ const FEATURES = [
 ]
 
 const wrap = 'mx-auto max-w-[82rem] px-5 sm:px-8 lg:px-12'
-const heading = 'font-display text-[2.5rem] leading-[1.04] font-semibold tracking-[-0.015em] sm:text-[3.5rem]'
+const heading = 'welcome-heading font-display text-[2.5rem] leading-[1.04] font-semibold tracking-[-0.015em] sm:text-[3.5rem]'
 const section = 'scroll-mt-18 outline-none'
 // The page's buttons: the shared ones with a little more presence.
 const lift = 'rounded-lg transition-[background-color,border-color,box-shadow,translate] duration-200 hover:-translate-y-px active:translate-y-0'
@@ -160,14 +170,16 @@ export function Welcome({ signedIn = false }: { signedIn?: boolean }) {
           <a href="#main" aria-label="Business OS, top of the page" onClick={(event) => goTo(event, 'main')}>
             <Logo />
           </a>
-          <nav aria-label="Main" className="hidden items-center gap-7 font-medium md:flex lg:gap-10">
+          <nav aria-label="Main" className="hidden items-center gap-5 font-medium whitespace-nowrap md:flex lg:gap-8 xl:gap-10">
             <SectionLinks className="relative py-2 after:absolute after:inset-x-0 after:bottom-0.5 after:h-px after:origin-left after:scale-x-0 after:bg-gold after:transition-transform after:duration-300 hover:after:scale-x-100 focus-visible:after:scale-x-100" />
             <span className="flex items-center gap-3">
-              {create('hidden xl:inline-flex')}
+              {create('header-create hidden xl:inline-flex')}
+              <LanguagePicker />
               {!own && signIn()}
               {enter('Get started')}
             </span>
           </nav>
+          <LanguagePicker className="ml-auto md:hidden" />
           <button
             ref={menuButton}
             type="button"
@@ -196,13 +208,14 @@ export function Welcome({ signedIn = false }: { signedIn?: boolean }) {
 
       <main id="main" tabIndex={-1} className={section}>
         <div className="welcome-hero">
+        <LivingBackground />
         <div className={cn(wrap, 'grid items-center gap-14 pt-12 pb-16 sm:pt-16 sm:pb-20 lg:min-h-[min(calc(100dvh-4.5rem),52rem)] lg:grid-cols-[minmax(0,10fr)_minmax(0,12fr)] lg:gap-10 lg:py-12')}>
           <div className="welcome-enter relative z-10">
             <p className="flex items-center gap-3 text-xs font-medium tracking-[0.1em] text-muted-foreground">
               <span aria-hidden className="h-px w-8 bg-gold" />
               INTELLIGENCE FOR BETTER BUSINESS
             </p>
-            <h1 className="mt-6 text-[clamp(2.75rem,13.6vw,5rem)] leading-[0.96] font-semibold tracking-[-0.028em] whitespace-nowrap lg:text-[clamp(3.75rem,6vw,5.75rem)]">
+            <h1 className="welcome-title mt-6 text-[clamp(2.75rem,13.6vw,5rem)] leading-[0.96] font-semibold tracking-[-0.028em] whitespace-nowrap lg:text-[clamp(3.75rem,6vw,5.75rem)]">
               Your business,
               <br />
               one step ahead.
@@ -218,6 +231,13 @@ export function Welcome({ signedIn = false }: { signedIn?: boolean }) {
               <a href="#steps" onClick={(event) => goTo(event, 'steps')} className={cn(open, big)}>
                 Discover how it works
               </a>
+            </div>
+            <div className="mt-7 flex flex-wrap items-center gap-x-4 gap-y-3">
+              <p className="flex items-center gap-2 font-medium">
+                <Mic aria-hidden className="size-4.5 text-primary-strong" />
+                Speak or type in your language
+              </p>
+              <LanguageButtons label="Language" />
             </div>
             {failed}
             {createOrganisation.error && <p role="alert" className="mt-4 text-critical">{createOrganisation.error.message}</p>}

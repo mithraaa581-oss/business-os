@@ -19,7 +19,8 @@ from sqlalchemy.orm import Session
 from app.agents.registry import REGISTRY
 from app.core.errors import AppError
 from app.database.models import AgentTask, Approval, AssistantRequest, User
-from app.orchestrator import autopilot, coordinator
+from app.orchestrator import autopilot, coordinator, language as languages
+from app.orchestrator.language import Language
 from app.services import ai_service
 from app.services.ai_types import AiError, Photo, Reply, Tool, ToolCall, ToolResult
 from app.services.approval_service import OPEN
@@ -124,13 +125,20 @@ MAX_CHECKS = 3  # for each agent in the plan
 
 # Which agents to use when the AI model can't be reached. Only the start of a word has to match.
 WORDS = {
-    "inventory": ("stock", "supplier", "deliver", "order", "shelf", "shelves", "late", "run out", "running out"),
-    "customer_service": ("complain", "customer", "refund", "unhappy", "angry", "review"),
-    "finance": ("money", "cash", "pay", "paid", "owe", "invoice", "overdue", "debt", "cost", "expens"),
-    "sales_marketing": ("sale", "sell", "campaign", "lead", "marketing", "revenue"),
-    "risk": ("fraud", "duplicate", "twice", "bill", "scam", "suspicious"),
-    "hr": ("staff", "employee", "absent", "leave", "hiring", "hire", "attendance"),
-    "compliance": ("deadline", "licen", "permit", "document", "tax", "certificate"),
+    "inventory": ("stock", "supplier", "deliver", "order", "shelf", "shelves", "late", "run out", "running out",
+                  "ஸ்டாக்", "சரக்கு", "சப்ளையர்", "டெலிவரி", "தாமத", "स्टॉक", "माल", "सप्लायर", "डिलीवरी", "देर"),
+    "customer_service": ("complain", "customer", "refund", "unhappy", "angry", "review",
+                         "புகார்", "வாடிக்கையாளர்", "கஸ்டமர்", "शिकायत", "ग्राहक", "कस्टमर"),
+    "finance": ("money", "cash", "pay", "paid", "owe", "invoice", "overdue", "debt", "cost", "expens",
+                "பணம்", "பாக்கி", "கடன்", "செலவு", "पैसा", "पैसे", "उधार", "बकाया", "खर्च"),
+    "sales_marketing": ("sale", "sell", "campaign", "lead", "marketing", "revenue",
+                        "விற்பனை", "बिक्री"),
+    "risk": ("fraud", "duplicate", "twice", "bill", "scam", "suspicious",
+             "மோசடி", "பில்", "धोखा", "बिल"),
+    "hr": ("staff", "employee", "absent", "leave", "hiring", "hire", "attendance",
+           "ஊழியர்", "பணியாளர்", "लीव", "कर्मचारी", "स्टाफ"),
+    "compliance": ("deadline", "licen", "permit", "document", "tax", "certificate",
+                   "வரி", "உரிமம்", "टैक्स", "लाइसेंस"),
 }
 
 
@@ -264,6 +272,7 @@ class Timed:
 
 def by_rules(
     db: Session, user: User, request: AssistantRequest, run: Callable[[str], ToolResult], offered: set[str],
+    language: Language = "en",
 ) -> str:
     """What the agents found, without the AI model. Sends nothing: choosing what fits needs judgement."""
     if not request.plan:
@@ -285,16 +294,14 @@ def by_rules(
     found = [f"- {REGISTRY[task.agent_key].info.name}: {task.result['summary']}"
              for task in coordinator.tasks_of(db, request)
              if task.result and not task.parent_id and f"{task.agent_key}__{task.capability}" != FIRST_LOOK]
-    return "\n".join([
-        "Finding: The AI model stopped answering, so this is what the agents found, without its explanation.",
-        "Evidence:", *found,
-        "Action: Open the results below. You can send anything the agents prepared for approval from there."])
+    finding, action = languages.RULES[language]
+    return "\n".join([f"Finding: {finding}", "Evidence:", *found, f"Action: {action}"])
 
 
-def answer(db: Session, user: User, request: AssistantRequest) -> str:
+def answer(db: Session, user: User, request: AssistantRequest, language: Language = "en") -> str:
     if not has_records(db, user.organisation_id):
         text = _with_model(db, user, request, TOOLS[:1], None,
-                           lambda call: _plan_without_records(db, request, call), lambda: False, NO_RECORDS)
+                           lambda call: _plan_without_records(db, request, call), lambda: False, NO_RECORDS, language)
         if not re.search(r"^Action:", text, re.M):  # or the page would show the advice as evidence
             text = re.sub(r"^- ", "Action:\n- ", text, count=1, flags=re.M)
         return text
@@ -335,26 +342,27 @@ def answer(db: Session, user: User, request: AssistantRequest) -> str:
     first_look = run(FIRST_LOOK).content if FIRST_LOOK in offered else None
     try:
         return _with_model(db, user, request, tools, first_look, use,
-                           lambda: covered and not tried_to_send)
+                           lambda: covered and not tried_to_send, language=language)
     except AiError as exc:
         if covered is False and request.plan:  # the records can't help, so there is nothing to show
             raise
         log.warning("the AI model failed, so rules take over: %s", exc)
-        return by_rules(db, user, request, run, offered)
+        return by_rules(db, user, request, run, offered, language)
 
 
 def _with_model(
     db: Session, user: User, request: AssistantRequest, tools: list[Tool], first_look: str | None,
     use: Callable[[ToolCall], ToolResult], forgot_to_send: Callable[[], bool],
-    system: str = SYSTEM,
+    system: str = SYSTEM, language: Language = "en",
 ) -> str:
     organisation = user.organisation
     chat = Timed(ai_service.Conversation(system.format(
         organisation=organisation.name, currency=organisation.currency,
         today=local_today(organisation).isoformat(), name=user.full_name, role=user.role.name,
-    ), tools, quick=True), MAX_SECONDS)
+    ) + languages.note(language), tools, quick=True), MAX_SECONDS)
     opening = json.dumps({"problem": request.question, "first_look": first_look,
-                          "earlier_decisions_by_people": autopilot.earlier_decisions(db, user)},
+                          "earlier_decisions_by_people": autopilot.earlier_decisions(db, user),
+                          **languages.reminder(language)},
                          ensure_ascii=False)
     text = coordinator.converse(db, request, chat, opening, use, coordinator.MAX_ROUNDS, MAX_CALLS)
     prepared = any((task.result or {}).get("proposals") for task in coordinator.tasks_of(db, request)
