@@ -5,7 +5,7 @@
 Nine agents watch your stock, money and customers. You make every decision.
 
 **Try it: https://business-os-iota-mocha.vercel.app** (choose **Explore Business OS**, no sign-up).
-Slides: [Business-OS.pptx](Business-OS.pptx).
+Slides: [Business-OS-Mithraa.pptx](Business-OS-Mithraa.pptx).
 
 Sign-in, the overview, analytics and all nine agents work on real records. With a Gemini or Claude API
 key, BIZIQ answers typed questions and follow-ups, plans workflows from a sentence, and **Autopilot** looks
