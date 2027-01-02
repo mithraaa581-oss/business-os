@@ -116,9 +116,9 @@ export function Welcome({ signedIn = false }: { signedIn?: boolean }) {
     }
   }, [menuOpen])
   const session = useSessionQuery().data
-  const own = session && !session.organisation.is_demo ? session.organisation : null
+  const own = !!session && !session.organisation.is_demo
   const toSignIn = useCreateOrganisation('sign-in')
-  // A visitor to the demo shop has a session too, which has to end first.
+  // Whoever is signed in, also to the demo shop, is signed out first.
   const signIn = (className?: string) =>
     signedIn ? (
       <button type="button" disabled={toSignIn.isPending} onClick={toSignIn.start} className={cn(open, className)}>Sign in</button>
@@ -221,7 +221,11 @@ export function Welcome({ signedIn = false }: { signedIn?: boolean }) {
             </div>
             {failed}
             {createOrganisation.error && <p role="alert" className="mt-4 text-critical">{createOrganisation.error.message}</p>}
-            {own && <p className="mt-6 text-muted-foreground">You are signed in to {own.name}. Explore opens it.</p>}
+            {own && (
+              <p className="mt-6 flex flex-wrap items-center gap-x-3 gap-y-2 text-muted-foreground">
+                Already have an account? {signIn('h-11 text-foreground')}
+              </p>
+            )}
             {toSignIn.error && <p role="alert" className="mt-4 text-critical">{toSignIn.error.message}</p>}
           </div>
           <AgentConstellation className="welcome-enter [animation-delay:0.15s] mx-auto max-w-2xl max-sm:-mx-8 max-sm:w-auto lg:max-w-none" />
